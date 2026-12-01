@@ -315,6 +315,23 @@ test('checkJsPayload sums only .js files and compares KB (rounded up) to the bud
   const over = checkJsPayload(makeConfig(), dir); // 10241 bytes -> 11 KB
   assert.deepEqual(over.failures, ['Checkout js_payload_kb: 11 KB exceeds budget 10 KB']);
   assert.equal(over.rows[0].status, 'FAIL');
+
+  const withException = checkJsPayload(
+    makeConfig({
+      exceptions: [
+        {
+          path: 'checkout',
+          metric: 'js_payload_kb',
+          owner: 'frontend-team',
+          reason: 'temporary bundle size increase',
+          expires_at: '2999-01-01T00:00:00Z',
+        },
+      ],
+    }),
+    dir
+  );
+  assert.deepEqual(withException.failures, []);
+  assert.equal(withException.rows[0].status, 'EXCEPTION');
 });
 
 test('CLI --validate succeeds on the committed config', () => {

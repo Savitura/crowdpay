@@ -43,6 +43,7 @@ describe('ContributorDashboard Component', () => {
     target_amount: 1000,
     contributed_amount: 100,
     asset_type: 'USDC',
+    escrow_contract_id: 'C_ESCROW_123',
     contributions: [
       {
         id: 'ct1',

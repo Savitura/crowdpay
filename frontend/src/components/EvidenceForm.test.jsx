@@ -39,7 +39,7 @@ describe('EvidenceForm component', () => {
     render(<EvidenceForm disputeId="dispute-1" />);
 
     const submitBtn = screen.getByRole('button', { name: /submit evidence/i });
-    fireEvent.click(submitBtn);
+    fireEvent.submit(submitBtn.closest('form'));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Please describe your evidence.');
     expect(api.submitDisputeEvidence).not.toHaveBeenCalled();
@@ -89,7 +89,7 @@ describe('EvidenceForm component', () => {
     fireEvent.click(addUrlBtn);
 
     const submitBtn = screen.getByRole('button', { name: /submit evidence/i });
-    fireEvent.click(submitBtn);
+    fireEvent.submit(submitBtn.closest('form'));
 
     await waitFor(() => {
       expect(api.submitDisputeEvidence).toHaveBeenCalledWith('dispute-100', {
@@ -111,7 +111,7 @@ describe('EvidenceForm component', () => {
     fireEvent.change(textarea, { target: { value: 'Valid evidence text' } });
 
     const submitBtn = screen.getByRole('button', { name: /submit evidence/i });
-    fireEvent.click(submitBtn);
+    fireEvent.submit(submitBtn.closest('form'));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Server submission error');
   });
@@ -119,7 +119,10 @@ describe('EvidenceForm component', () => {
   it('disables buttons during active submission', async () => {
     let resolveSubmit;
     api.submitDisputeEvidence.mockImplementation(
-      () => new Promise((resolve) => { resolveSubmit = resolve; })
+      () =>
+        new Promise((resolve) => {
+          resolveSubmit = resolve;
+        })
     );
 
     const handleClose = vi.fn();

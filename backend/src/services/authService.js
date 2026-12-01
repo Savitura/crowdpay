@@ -46,8 +46,8 @@ function generateTokens(user) {
   const accessToken = jwt.sign(
     {
       sub: user.id.toString(),
-      iss: 'https://crowdpay.io',
-      aud: 'crowdpay-api',
+      iss: process.env.JWT_ISSUER || 'https://crowdpay.io',
+      aud: process.env.JWT_AUDIENCE || 'crowdpay-api',
       userId: user.id,
       email: user.email,
       is_admin: user.is_admin,

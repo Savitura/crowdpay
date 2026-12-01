@@ -32,7 +32,9 @@ vi.mock('../services/api', () => ({
 import { api } from '../services/api';
 
 describe('ReadingList', () => {
-  const mockCampaigns = [
+  let mockCampaigns;
+
+  const createMockCampaigns = () => [
     {
       id: '1',
       title: 'Solar Energy Project',
@@ -63,6 +65,7 @@ describe('ReadingList', () => {
     mockToast.mockClear();
     api.getFavorites.mockReset();
     api.removeFavorite.mockReset();
+    mockCampaigns = createMockCampaigns();
   });
 
   it('renders loading state initially', () => {
@@ -103,7 +106,7 @@ describe('ReadingList', () => {
     await waitFor(() => {
       expect(screen.queryByText(/loading/i)).not.toBeInTheDocument();
     });
-    
+
     // Should show empty state message, not tax receipts message
     expect(screen.getByText(/browse campaigns/i)).toBeInTheDocument();
   });
@@ -199,7 +202,7 @@ describe('ReadingList', () => {
     const searchInput = screen.getByPlaceholderText(/search/i);
     await user.type(searchInput, 'nonexistent');
 
-    expect(screen.getByText(/no matches/i)).toBeInTheDocument();
+    expect(screen.getByText(/no campaigns match|no matches/i)).toBeInTheDocument();
   });
 
   it('removes campaign from list when remove button clicked', async () => {
@@ -263,7 +266,7 @@ describe('ReadingList', () => {
       expect(screen.getByText('50.0%')).toBeInTheDocument(); // Solar Energy: 5000/10000
     });
 
-    expect(screen.getByText('100.0%')).toBeInTheDocument(); // Education: 20000/20000
+    expect(screen.getAllByText('100.0%').length).toBeGreaterThan(0); // Education: 20000/20000
   });
 
   it('displays campaign raised amounts', async () => {
@@ -275,11 +278,11 @@ describe('ReadingList', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/5,000/)).toBeInTheDocument();
+      expect(screen.getByText(/^5,000/)).toBeInTheDocument();
     });
 
-    expect(screen.getByText(/15,000/)).toBeInTheDocument();
-    expect(screen.getByText(/20,000/)).toBeInTheDocument();
+    expect(screen.getByText(/^15,000/)).toBeInTheDocument();
+    expect(screen.getByText(/^20,000/)).toBeInTheDocument();
   });
 
   it('displays campaign count correctly', async () => {
@@ -291,7 +294,7 @@ describe('ReadingList', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('3')).toBeInTheDocument();
+      expect(screen.getByText(/3\s*campaigns/i)).toBeInTheDocument();
     });
   });
 

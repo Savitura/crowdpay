@@ -233,8 +233,11 @@ router.post(
      * First verify token format and signature/expiry via JWT service.
      */
     const jwtPayload = verifyEmbedToken(embed_token);
-    if (!jwtPayload || jwtPayload.sub !== campaign_id) {
+    if (!jwtPayload) {
       return res.status(401).json({ error: 'Invalid or expired embed token' });
+    }
+    if (jwtPayload.sub !== campaign_id) {
+      return res.status(403).json({ error: 'Embed token does not match campaign' });
     }
     /*
      * Now perform DB-backed revocation and existence validation via embedTokenService.
