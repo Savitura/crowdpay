@@ -237,7 +237,7 @@ test('POST /api/withdrawals/request returns 429 when the velocity limit is excee
   assert.equal(response.body.limit, 5);
 });
 
-test('POST /api/withdrawals/request rejects an invalid Stellar public key with 422', async () => {
+test('POST /api/withdrawals/request rejects an invalid Stellar public key with 400', async () => {
   const { app, cleanup } = buildApp({
     queryImpl: async text => {
       if (text.includes('FROM campaigns WHERE id')) {
@@ -258,7 +258,7 @@ test('POST /api/withdrawals/request rejects an invalid Stellar public key with 4
     });
 
   cleanup();
-  assert.equal(response.status, 422);
+  assert.equal(response.status, 400);
   assert.match(response.body.error.message, /destination_key must be a valid Stellar public key/);
 });
 
