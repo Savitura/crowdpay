@@ -10,7 +10,7 @@ function buildService({ settings = null, prefs = [] } = {}) {
     delivered: [],
     pushed: [],
     flushed: [],
-    claimedRows: [],
+    claimedRows: new Map(),
     deliveryResult: null,
   };
 
@@ -43,18 +43,26 @@ function buildService({ settings = null, prefs = [] } = {}) {
         return { rows: [] };
       }
       if (text.includes('SELECT q.id') && text.includes('FROM notification_queue q')) {
-        const rows = state.pendingRows || [];
-        state.pendingRows = [];
-        state.claimedRows = rows;
+        const [channel] = params;
+        const pending = state.pendingRows || [];
+        const rows = pending.filter(row => row.channel === channel);
+        state.pendingRows = pending.filter(row => row.channel !== channel);
+        state.claimedRows.set(channel, [...(state.claimedRows.get(channel) || []), ...rows]);
         return { rows };
       }
       if (text.includes('UPDATE notification_queue SET flushed_at = NULL')) {
-        const retryIds = new Set(params[0]);
-        state.pendingRows.push(...state.claimedRows.filter(row => retryIds.has(row.id)));
+        const [channel, ids] = params;
+        const retryIds = new Set(ids);
+        const claimed = state.claimedRows.get(channel) || [];
+        state.pendingRows.push(...claimed.filter(row => retryIds.has(row.id)));
+        state.claimedRows.set(
+          channel,
+          claimed.filter(row => !retryIds.has(row.id))
+        );
         return { rows: [] };
       }
       if (text.includes('UPDATE notification_queue SET flushed_at')) {
-        state.flushed.push(params[0]);
+        state.flushed.push(params[1]);
         return { rows: [] };
       }
       return { rows: [] };
@@ -284,6 +292,10 @@ test('flushQuietHours skips users still inside their quiet window', async () => 
   const flushed = await service.flushQuietHours({ nowHour: 23 });
   assert.equal(flushed, 0);
   assert.equal(state.delivered.length, 0);
+  assert.deepEqual(
+    state.pendingRows.map(row => row.id),
+    ['q1']
+  );
 });
 
 test('flushQuietHours handles concurrent flushes without double-sending or losing rows', async () => {
@@ -348,7 +360,10 @@ test('flushQuietHours retries only failed channels', async () => {
     state.delivered.map(delivery => delivery.channel),
     ['slack', 'discord']
   );
-  assert.deepEqual(state.pendingRows.map(row => row.id), ['q-discord']);
+  assert.deepEqual(
+    state.pendingRows.map(row => row.id),
+    ['q-discord']
+  );
 
   discordAvailable = true;
   const retryAttempt = await service.flushQuietHours({ nowHour: 9 });

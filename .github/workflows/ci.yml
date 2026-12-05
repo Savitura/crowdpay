@@ -213,7 +213,20 @@ jobs:
             exit 1
           fi
 
+      - name: Migrate disposable smoke-test database
+        run: |
+          docker run --rm --network host \
+            -e DATABASE_URL=postgresql://postgres:password@127.0.0.1:5432/crowdpay_test \
+            crowdpay-backend:prod-ci node db/migrate.js up
+
       - name: Run container and verify non-root runtime user and HEALTHCHECK
+        env:
+          # Startup validates KMS configuration. This smoke test does not use AWS.
+          AWS_REGION: us-east-1
+          AWS_ACCESS_KEY_ID: not-a-real-key-ci-only
+          AWS_SECRET_ACCESS_KEY: not-a-real-secret-ci-only
+          WALLET_SECRET_PROVIDER: aws-kms
+          WALLET_SECRET_KMS_KEY_ID: alias/crowdpay-ci-placeholder
         run: |
           docker run -d \
             --name crowdpay-backend-ci \
@@ -230,6 +243,12 @@ jobs:
             -e PLATFORM_SECRET_KEY=SCVMQUS5EMTHWBLJTE5XCSCMHB2ZOVKRR4ATVTRPUNRCOGKRENIL3LHR \
             -e ARBITRATOR_SECRET_KEY=SCVMQUS5EMTHWBLJTE5XCSCMHB2ZOVKRR4ATVTRPUNRCOGKRENIL3LHR \
             -e STELLAR_NETWORK=testnet \
+            -e USDC_ISSUER=GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5 \
+            -e AWS_REGION \
+            -e AWS_ACCESS_KEY_ID \
+            -e AWS_SECRET_ACCESS_KEY \
+            -e WALLET_SECRET_PROVIDER \
+            -e WALLET_SECRET_KMS_KEY_ID \
             -e STELLAR_HORIZON_URL=https://horizon-testnet.stellar.org \
             -e WALLET_ENCRYPTION_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
             -e OPS_API_KEY=ci-test-ops-key \
