@@ -27,6 +27,7 @@ const {
   checkLoginAnomalies,
 } = require('../services/sessionService');
 const asyncHandler = require('../utils/asyncHandler');
+const withTransaction = require('../utils/withTransaction');
 const authService = require('../services/authService');
 const {
   registerValidation,
@@ -1080,21 +1081,36 @@ router.post(
       });
     }
 
-    const resetToken = rows[0];
     const passwordHash = await bcrypt.hash(password, 10);
 
-    await db.query('UPDATE users SET password_hash = $1 WHERE id = $2', [
-      passwordHash,
-      resetToken.user_id,
-    ]);
-    await db.query('UPDATE password_reset_tokens SET used_at = NOW() WHERE id = $1', [
-      resetToken.id,
-    ]);
-    await db.query(
-      `UPDATE refresh_tokens SET revoked_at = NOW()
-       WHERE user_id = $1 AND revoked_at IS NULL`,
-      [resetToken.user_id]
-    );
+    const reset = await withTransaction(async client => {
+      // Claim the token before changing the password, and recheck expiry at the claim.
+      const { rows: claimed } = await client.query(
+        `UPDATE password_reset_tokens SET used_at = NOW()
+         WHERE id = $1 AND used_at IS NULL AND expires_at > NOW()
+         RETURNING user_id`,
+        [rows[0].id]
+      );
+      if (!claimed.length) return false;
+
+      const userId = claimed[0].user_id;
+      await client.query('UPDATE users SET password_hash = $1 WHERE id = $2', [
+        passwordHash,
+        userId,
+      ]);
+      await client.query(
+        `UPDATE refresh_tokens SET revoked_at = NOW()
+         WHERE user_id = $1 AND revoked_at IS NULL`,
+        [userId]
+      );
+      return true;
+    }, db);
+
+    if (!reset) {
+      return res.status(400).json({
+        error: 'Invalid or expired reset link. Please request a new one.',
+      });
+    }
 
     res.json({ message: 'Password reset successfully' });
   })
