@@ -128,6 +128,9 @@ function buildApp({
           }
           return { rows: [] };
         }
+        if (sql.includes('UPDATE password_reset_tokens') && sql.includes('RETURNING user_id')) {
+          return { rows: params[0] === 99 ? [{ user_id: USER_ID }] : [] };
+        }
         if (sql.includes('SELECT id FROM refresh_tokens WHERE token_hash')) {
           return { rows: [{ id: 100 }] };
         }
@@ -150,7 +153,10 @@ function buildApp({
       };
 
   const router = proxyquire('./auth', {
-    '../config/database': { query: queryImpl },
+    '../config/database': {
+      query: queryImpl,
+      connect: async () => ({ query: queryImpl, release: () => {} }),
+    },
     '../config/logger': { error: () => {}, warn: () => {}, info: () => {} },
     '../services/totpService': totpService,
     '../services/stellarService': {
@@ -1003,6 +1009,52 @@ test('POST /api/auth/reset-password resets the password with a valid token', asy
     q => q.sql.includes('UPDATE password_reset_tokens') && q.sql.includes('used_at = NOW()')
   );
   assert.ok(markedUsed, 'reset token marked used');
+  assert.deepEqual(
+    calls.db.map(q => q.sql.split(/\s+/).slice(0, 2).join(' ')),
+    [
+      'SELECT prt.id,',
+      'BEGIN',
+      'UPDATE password_reset_tokens',
+      'UPDATE users',
+      'UPDATE refresh_tokens',
+      'COMMIT',
+    ]
+  );
+});
+
+test('POST /api/auth/reset-password does not change credentials if the token cannot be claimed', async () => {
+  const { app, calls } = buildApp({
+    queryImplOverride: async sql => {
+      if (sql.includes('SELECT prt.id, prt.user_id')) return { rows: [{ id: 99 }] };
+      return { rows: [] };
+    },
+  });
+
+  const res = await request(app)
+    .post('/api/auth/reset-password')
+    .send({ token: VALID_RESET_TOKEN, password: 'NewPassword1' });
+
+  assert.equal(res.status, 400);
+  assert.ok(!calls.db.some(q => /UPDATE (users|refresh_tokens)/.test(q.sql)));
+});
+
+test('POST /api/auth/reset-password rolls back when revoking sessions fails', async () => {
+  const { app, calls } = buildApp({
+    queryImplOverride: async sql => {
+      if (sql.includes('SELECT prt.id, prt.user_id')) return { rows: [{ id: 99 }] };
+      if (sql.includes('RETURNING user_id')) return { rows: [{ user_id: USER_ID }] };
+      if (sql.includes('UPDATE refresh_tokens')) throw new Error('write failed');
+      return { rows: [] };
+    },
+  });
+
+  const res = await request(app)
+    .post('/api/auth/reset-password')
+    .send({ token: VALID_RESET_TOKEN, password: 'NewPassword1' });
+
+  assert.equal(res.status, 500);
+  assert.ok(calls.db.some(q => q.sql === 'ROLLBACK'));
+  assert.ok(!calls.db.some(q => q.sql === 'COMMIT'));
 });
 
 test('POST /api/auth/reset-password rejects an invalid token', async () => {
