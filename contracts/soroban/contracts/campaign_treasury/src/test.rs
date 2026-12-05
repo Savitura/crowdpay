@@ -560,18 +560,12 @@ fn withdrawal_identifier_overflow_is_rejected() {
     let h = setup(&env, policy(), 10_000);
     contribute(&env, &h, 1_000);
     env.as_contract(&h.contract_id, || {
-        env.storage()
-            .instance()
-            .set(&DataKey::NextId, &u32::MAX);
+        env.storage().instance().set(&DataKey::NextId, &u32::MAX);
     });
 
     assert_eq!(
         h.client
-            .try_request_withdrawal(
-                &1,
-                &Address::generate(&env),
-                &symbol_short!("w"),
-            )
+            .try_request_withdrawal(&1, &Address::generate(&env), &symbol_short!("w"),)
             .err()
             .unwrap()
             .unwrap(),
