@@ -10,6 +10,25 @@ const ROLE_LABELS = {
   viewer: 'Viewer',
 };
 
+export function formatInviteExpiry(value, locale) {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  const activeLocale =
+    locale ||
+    (typeof document !== 'undefined' && document.documentElement?.lang) ||
+    (typeof navigator !== 'undefined' && navigator.language) ||
+    'en';
+  try {
+    return new Intl.DateTimeFormat(activeLocale, {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }).format(date);
+  } catch {
+    return date.toLocaleString();
+  }
+}
+
 export default function AcceptInvite() {
   const { id, token } = useParams();
   const { user, ready } = useAuth();
@@ -133,11 +152,11 @@ export default function AcceptInvite() {
           <p style={{ margin: '0.25rem 0 0', fontWeight: 600 }}>
             {ROLE_LABELS[preview.role] || preview.role}
           </p>
-          {preview.invite_expires_at && (
+          {formatInviteExpiry(preview.invite_expires_at) && (
             <p
               style={{ margin: '0.75rem 0 0', fontSize: '0.8rem', color: 'var(--color-text-hint)' }}
             >
-              Expires {new Date(preview.invite_expires_at).toLocaleString()}
+              Expires {formatInviteExpiry(preview.invite_expires_at)}
             </p>
           )}
         </div>
