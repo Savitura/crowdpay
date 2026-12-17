@@ -136,7 +136,11 @@ export default function Login() {
             autoComplete="one-time-code"
           />
         )}
-        {error && <p style={styles.error}>{error}</p>}
+        {error && (
+          <p style={styles.error} role="alert" aria-live="assertive">
+            {error}
+          </p>
+        )}
         <button type="submit" className="btn-primary" disabled={loading} style={styles.submitBtn}>
           {loading ? t('login.loading') : t('login.submit')}
         </button>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -14,11 +14,18 @@ export default function AcceptInvite() {
   const { id, token } = useParams();
   const { user, ready } = useAuth();
   const navigate = useNavigate();
+  const redirectTimer = useRef(null);
   const [loading, setLoading] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(true);
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimer.current) clearTimeout(redirectTimer.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (!token) return;
@@ -38,7 +45,7 @@ export default function AcceptInvite() {
       setSuccess(true);
       setLoading(false);
       const campaignId = preview?.campaign_id || id;
-      setTimeout(() => {
+      redirectTimer.current = setTimeout(() => {
         navigate(`/campaigns/${campaignId}`);
       }, 2000);
     } catch (err) {
