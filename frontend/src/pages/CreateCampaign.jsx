@@ -105,6 +105,7 @@ export default function CreateCampaign() {
   const [coverImageFile, setCoverImageFile] = useState(null);
   const [coverImagePreview, setCoverImagePreview] = useState('');
   const [isDragOverCover, setIsDragOverCover] = useState(false);
+  const coverReadGeneration = useRef(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [duplicateWarning, setDuplicateWarning] = useState(null);
@@ -311,8 +312,15 @@ export default function CreateCampaign() {
     setError('');
   }
 
+  useEffect(() => {
+    return () => {
+      coverReadGeneration.current += 1;
+    };
+  }, []);
+
   function setCoverImage(file) {
     if (!file) {
+      coverReadGeneration.current += 1;
       setCoverImageFile(null);
       setCoverImagePreview('');
       return;
@@ -325,10 +333,14 @@ export default function CreateCampaign() {
       setError('Cover image must be smaller than 5MB.');
       return;
     }
+    const requestId = ++coverReadGeneration.current;
     setCoverImageFile(file);
     setError('');
     const reader = new FileReader();
-    reader.onload = () => setCoverImagePreview(reader.result || '');
+    reader.onload = () => {
+      if (coverReadGeneration.current !== requestId) return;
+      setCoverImagePreview(typeof reader.result === 'string' ? reader.result : '');
+    };
     reader.readAsDataURL(file);
   }
 
