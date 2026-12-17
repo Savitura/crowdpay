@@ -220,14 +220,20 @@ export default function Discover() {
     <div style={styles.page}>
       <TrendingSection />
 
-      <div style={styles.tabs}>
-        <button type="button" style={styles.tab(tab === 'all')} onClick={() => setTab('all')}>
+      <div style={styles.tabs} role="group" aria-label="Campaign feed">
+        <button
+          type="button"
+          style={styles.tab(tab === 'all')}
+          aria-pressed={tab === 'all'}
+          onClick={() => setTab('all')}
+        >
           All campaigns
         </button>
         {user && (
           <button
             type="button"
             style={styles.tab(tab === 'forYou')}
+            aria-pressed={tab === 'forYou'}
             onClick={() => setTab('forYou')}
           >
             For You
