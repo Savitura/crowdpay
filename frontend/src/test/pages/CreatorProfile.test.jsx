@@ -114,4 +114,20 @@ describe('CreatorProfile page', () => {
 
     expect(await screen.findByText('Creator not found')).toBeInTheDocument();
   });
+
+  it('shows a neutral fallback for missing or malformed member_since values without 1970 or NaN', async () => {
+    for (const badValue of [null, undefined, '', 'not-a-date']) {
+      apiMocks.getCreatorProfile.mockResolvedValueOnce({
+        ...PROFILE,
+        member_since: badValue,
+      });
+
+      const { unmount } = renderCreatorProfile();
+
+      expect(await screen.findByText('Member since —')).toBeInTheDocument();
+      expect(screen.queryByText(/1970/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/NaN/)).not.toBeInTheDocument();
+      unmount();
+    }
+  });
 });

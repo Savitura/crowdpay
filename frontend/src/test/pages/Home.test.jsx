@@ -209,6 +209,86 @@ describe('Home page', () => {
     expect(screen.getByText('Fresh Funded Campaign')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
+
+  it('deduplicates overlapping discovery pages by campaign ID while permitting the next page', async () => {
+    apiMocks.getCampaigns
+      .mockResolvedValueOnce({
+        campaigns: [
+          {
+            id: 'c-1',
+            title: 'Alpha Campaign',
+            status: 'active',
+            target_amount: '100',
+            asset_type: 'USDC',
+          },
+          {
+            id: 'c-2',
+            title: 'Beta Campaign',
+            status: 'active',
+            target_amount: '100',
+            asset_type: 'USDC',
+          },
+        ],
+        total: 4,
+      })
+      .mockResolvedValueOnce({
+        campaigns: [
+          {
+            id: 'c-2',
+            title: 'Beta Campaign',
+            status: 'active',
+            target_amount: '100',
+            asset_type: 'USDC',
+          },
+          {
+            id: 'c-3',
+            title: 'Gamma Campaign',
+            status: 'active',
+            target_amount: '100',
+            asset_type: 'USDC',
+          },
+        ],
+        total: 4,
+      })
+      .mockResolvedValueOnce({
+        campaigns: [
+          {
+            id: 'c-3',
+            title: 'Gamma Campaign',
+            status: 'active',
+            target_amount: '100',
+            asset_type: 'USDC',
+          },
+          {
+            id: 'c-4',
+            title: 'Delta Campaign',
+            status: 'active',
+            target_amount: '100',
+            asset_type: 'USDC',
+          },
+        ],
+        total: 4,
+      });
+
+    renderWithProviders(<Home />);
+
+    expect(await screen.findByText('Alpha Campaign')).toBeInTheDocument();
+    expect(screen.getByText('Beta Campaign')).toBeInTheDocument();
+
+    const loadMoreBtn = screen.getByRole('button', { name: /Load more/i });
+    fireEvent.click(loadMoreBtn);
+
+    expect(await screen.findByText('Gamma Campaign')).toBeInTheDocument();
+    expect(screen.getAllByText('Beta Campaign')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: /Load more/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Load more/i }));
+
+    expect(await screen.findByText('Delta Campaign')).toBeInTheDocument();
+    expect(screen.getAllByText('Gamma Campaign')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /Load more/i })).not.toBeInTheDocument();
+    expect(apiMocks.getCampaigns).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 40 }));
+  });
 });
 
 describe('api exports for Home page', () => {

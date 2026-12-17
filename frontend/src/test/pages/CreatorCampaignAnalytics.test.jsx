@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { Route, Routes } from 'react-router-dom';
-import { screen, within } from '@testing-library/react';
+import { Link, Route, Routes } from 'react-router-dom';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import CreatorCampaignAnalytics from '../../pages/CreatorCampaignAnalytics';
 import { renderWithProviders } from '../renderWithProviders';
@@ -206,5 +206,86 @@ describe('CreatorCampaignAnalytics page', () => {
     authState.current = { user: { id: 'backer-1', role: 'contributor' }, ready: true };
     renderPage();
     expect(await screen.findByRole('heading', { name: 'Dashboard home' })).toBeInTheDocument();
+  });
+
+  it('clears stale metrics and ignores late responses when switching campaign IDs', async () => {
+    function createDeferred() {
+      let resolve;
+      let reject;
+      const promise = new Promise((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    }
+
+    const reqA = createDeferred();
+    const reqB = createDeferred();
+
+    apiMocks.getCreatorCampaignAnalytics.mockImplementation((id) => {
+      if (id === 'camp-a') return reqA.promise;
+      if (id === 'camp-b') return reqB.promise;
+      return Promise.resolve(analytics);
+    });
+
+    renderWithProviders(
+      <>
+        <nav>
+          <Link to="/dashboard/analytics/camp-a">Go A</Link>
+          <Link to="/dashboard/analytics/camp-b">Go B</Link>
+        </nav>
+        <Routes>
+          <Route path="/dashboard/analytics/:campaignId" element={<CreatorCampaignAnalytics />} />
+        </Routes>
+      </>,
+      { route: '/dashboard/analytics/camp-a' }
+    );
+
+    await act(async () => {
+      reqA.resolve({
+        ...analytics,
+        campaign: { ...analytics.campaign, title: 'Campaign A Metrics' },
+      });
+    });
+    expect(await screen.findByRole('heading', { name: 'Campaign A Metrics' })).toBeInTheDocument();
+
+    // Switch to B while B is still pending — A's metrics must not remain rendered as B's.
+    await userEvent.click(screen.getByRole('link', { name: 'Go B' }));
+    expect(screen.queryByRole('heading', { name: 'Campaign A Metrics' })).not.toBeInTheDocument();
+
+    // Resolve B first, then verify a second late response from A cannot overwrite B.
+    const lateA = createDeferred();
+    apiMocks.getCreatorCampaignAnalytics.mockImplementation((id) => {
+      if (id === 'camp-a') return lateA.promise;
+      return Promise.resolve({
+        ...analytics,
+        campaign: { ...analytics.campaign, title: 'Campaign B Metrics' },
+      });
+    });
+
+    await act(async () => {
+      reqB.resolve({
+        ...analytics,
+        campaign: { ...analytics.campaign, title: 'Campaign B Metrics' },
+      });
+    });
+    expect(await screen.findByRole('heading', { name: 'Campaign B Metrics' })).toBeInTheDocument();
+
+    // Switch to A (slow), then immediately back to B (fast), then resolve slow A.
+    await userEvent.click(screen.getByRole('link', { name: 'Go A' }));
+    await userEvent.click(screen.getByRole('link', { name: 'Go B' }));
+    expect(await screen.findByRole('heading', { name: 'Campaign B Metrics' })).toBeInTheDocument();
+
+    await act(async () => {
+      lateA.resolve({
+        ...analytics,
+        campaign: { ...analytics.campaign, title: 'Stale Campaign A Override' },
+      });
+    });
+
+    expect(screen.getByRole('heading', { name: 'Campaign B Metrics' })).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Stale Campaign A Override' })
+    ).not.toBeInTheDocument();
   });
 });

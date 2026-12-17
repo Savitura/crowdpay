@@ -104,4 +104,67 @@ describe('Discover page', () => {
       expect(screen.queryByText(/Trending now/)).not.toBeInTheDocument();
     });
   });
+
+  it('announces successful embed snippet copy', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    try {
+      renderWithProviders(<Discover />);
+      await screen.findByText('All campaign');
+
+      await userEvent.click(screen.getByRole('button', { name: 'Copy snippet' }));
+
+      expect(writeText).toHaveBeenCalledWith(expect.stringContaining('discover.js'));
+      expect(await screen.findByRole('status')).toHaveTextContent(/Snippet copied to clipboard/i);
+      expect(screen.getByRole('button', { name: 'Copied!' })).toBeInTheDocument();
+    } finally {
+      if (originalClipboard) Object.defineProperty(navigator, 'clipboard', originalClipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
+  it('shows fallback feedback and keeps the snippet selectable when clipboard is missing or fails', async () => {
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+
+    try {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: undefined,
+      });
+
+      const { unmount } = renderWithProviders(<Discover />);
+      await screen.findByText('All campaign');
+
+      await userEvent.click(screen.getByRole('button', { name: 'Copy snippet' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/Clipboard unavailable/i);
+      const snippetCode = screen.getByText(/cdn\.crowdpay\.com\/discover\.js/);
+      expect(snippetCode).toBeInTheDocument();
+      expect(snippetCode).toHaveStyle({ userSelect: 'all' });
+      unmount();
+
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText: vi.fn().mockRejectedValue(new Error('Permission denied')) },
+      });
+
+      renderWithProviders(<Discover />);
+      await screen.findByText('All campaign');
+
+      await userEvent.click(screen.getByRole('button', { name: 'Copy snippet' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/Could not copy automatically/i);
+      expect(screen.getByText(/cdn\.crowdpay\.com\/discover\.js/)).toHaveStyle({
+        userSelect: 'all',
+      });
+    } finally {
+      if (originalClipboard) Object.defineProperty(navigator, 'clipboard', originalClipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
 });

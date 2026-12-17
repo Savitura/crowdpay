@@ -33,6 +33,28 @@ const QUICK_SORT_OPTIONS = [
 ];
 const SEARCH_DEBOUNCE_MS = 450;
 
+function mergeUniqueCampaigns(existing, incoming) {
+  const seen = new Set();
+  const merged = [];
+  for (const item of existing) {
+    const key = item?.id;
+    if (key !== undefined && key !== null) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
+    merged.push(item);
+  }
+  for (const item of incoming) {
+    const key = item?.id;
+    if (key !== undefined && key !== null) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
+    merged.push(item);
+  }
+  return merged;
+}
+
 export default function Home() {
   const { t } = useTranslation();
   const [page, setPage] = useState(0);
@@ -191,7 +213,7 @@ export default function Home() {
       })
       .then((data) => {
         if (cancelled || requestId !== filterRequestIdRef.current) return;
-        const nextCampaigns = data.campaigns || [];
+        const nextCampaigns = mergeUniqueCampaigns([], data.campaigns || []);
         const nextTotal = data.total || 0;
         setCampaigns(nextCampaigns);
         setTotal(nextTotal);
@@ -254,8 +276,9 @@ export default function Home() {
       if (activeFilterRequestId !== filterRequestIdRef.current) return;
 
       setCampaigns((prev) => {
-        const updated = [...prev, ...next];
-        setHasMore(updated.length < nextTotal);
+        const incoming = next || [];
+        const updated = mergeUniqueCampaigns(prev, incoming);
+        setHasMore(incoming.length > 0 && updated.length < nextTotal);
         return updated;
       });
       setTotal(nextTotal);
