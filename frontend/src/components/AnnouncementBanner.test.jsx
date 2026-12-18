@@ -16,6 +16,8 @@ vi.mock('react-i18next', () => ({
   }),
 }));
 
+const t = (key, fallback) => (typeof fallback === 'string' ? fallback : key);
+
 describe('AnnouncementBanner', () => {
   beforeEach(() => {
     localStorage.clear();
