@@ -17,7 +17,7 @@ describe('Campaign Cover Fallback', () => {
       fireEvent.error(coverImg);
     }
 
-    expect(screen.getByText(/campaign/i)).toBeInTheDocument();
+    expect(screen.getByText(/Clean Water Project/i)).toBeInTheDocument();
   });
 });
 
