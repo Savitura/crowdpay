@@ -100,6 +100,7 @@ vi.mock('../../services/api', () => ({
   },
 }));
 
+/* eslint-disable i18n/no-hardcoded-strings */
 describe('Campaign cover image fallback', () => {
   beforeEach(() => {
     vi.clearAllMocks();
