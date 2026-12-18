@@ -26,6 +26,18 @@ vi.mock('react-router-dom', async () => {
   };
 });
 
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key, options) => {
+      if (options && typeof options.count === 'number') {
+        return `${options.count} backers`;
+      }
+      return key;
+    },
+    i18n: { resolvedLanguage: 'en', language: 'en', changeLanguage: () => {} },
+  }),
+}));
+
 vi.mock('../../context/AuthContext', () => (
   {
     useAuth: () => ({
