@@ -688,7 +688,12 @@ export default function Campaign() {
       )}
 
       {campaign.cover_image_url && !coverLoadError ? (
-        <img src={campaign.cover_image_url} alt={campaign.title} style={styles.detailCoverImage} onError={() => setCoverLoadError(true)} />
+        <img
+          src={campaign.cover_image_url}
+          alt={campaign.title}
+          style={styles.detailCoverImage}
+          onError={() => setCoverLoadError(true)}
+        />
       ) : (
         <div style={styles.detailCoverPlaceholder} aria-hidden="true">
           <span style={styles.detailCoverPlaceholderText}>{t('campaign.noImage')}</span>
