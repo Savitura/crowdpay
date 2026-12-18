@@ -190,6 +190,7 @@ export default function Campaign() {
   const [freighterGuestMode, setFreighterGuestMode] = useState(false);
   const [showCreatedBanner, setShowCreatedBanner] = useState(Boolean(location.state?.created));
   const [coverUploadError] = useState(location.state?.coverUploadError || '');
+  const [coverLoadError, setCoverLoadError] = useState(false);
 
   // Team & Member state
   const [members, setMembers] = useState([]);
@@ -686,10 +687,14 @@ export default function Campaign() {
         </div>
       )}
 
-      {campaign.cover_image_url && (
-        <img src={campaign.cover_image_url} alt={campaign.title} style={styles.detailCoverImage} />
-      )}
-      {!campaign.cover_image_url && (
+      {campaign.cover_image_url && !coverLoadError ? (
+        <img
+          src={campaign.cover_image_url}
+          alt={campaign.title}
+          style={styles.detailCoverImage}
+          onError={() => setCoverLoadError(true)}
+        />
+      ) : (
         <div style={styles.detailCoverPlaceholder} aria-hidden="true">
           <span style={styles.detailCoverPlaceholderText}>{t('campaign.noImage')}</span>
         </div>
