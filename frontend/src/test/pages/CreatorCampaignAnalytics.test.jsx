@@ -288,4 +288,141 @@ describe('CreatorCampaignAnalytics page', () => {
       screen.queryByRole('heading', { name: 'Stale Campaign A Override' })
     ).not.toBeInTheDocument();
   });
+
+  it('displays persistent retry guidance on CSV export 429 while keeping charts interactive', async () => {
+    apiMocks.exportCreatorCampaignData.mockRejectedValue({
+      status: 429,
+      message: 'Request failed with status code 429',
+    });
+
+    renderPage();
+    await screen.findByRole('heading', { name: 'Solar Garden' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+
+    const notice = await screen.findByRole('status');
+    expect(notice).toHaveClass('alert--warning');
+    expect(notice).toHaveTextContent(/Export limit reached\./i);
+    expect(notice).toHaveTextContent(/Wait a while before trying again/i);
+    expect(notice.textContent).not.toMatch(/tomorrow|midnight|5\/day|\d+\s*(sec|min|hour)/i);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    // Charts remain rendered and interactive while the rate-limit notice persists.
+    expect(within(screen.getByTestId('pie-chart')).getByText('USDC:700')).toBeInTheDocument();
+    expect(within(screen.getByTestId('bar-chart')).getByText('Prototype:100')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: '30 Days' }));
+    expect(screen.getByText('2026-10-25:4')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(/Export limit reached\./i);
+
+    // Manual dismissal clears the persistent notice.
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('displays persistent retry guidance on PDF report 429 responses', async () => {
+    apiMocks.exportCampaignReport.mockRejectedValue({ response: { status: 429 } });
+
+    renderPage();
+    await screen.findByRole('heading', { name: 'Solar Garden' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Download Report' }));
+
+    const notice = await screen.findByRole('status');
+    expect(notice).toHaveClass('alert--warning');
+    expect(notice).toHaveTextContent(/Export limit reached\./i);
+    expect(notice).toHaveTextContent(/Wait a while before trying again/i);
+    expect(screen.getByTestId('pie-chart')).toBeInTheDocument();
+    expect(screen.getByTestId('bar-chart')).toBeInTheDocument();
+  });
+
+  it('shows generic failure alerts for unrelated CSV and report download errors', async () => {
+    apiMocks.exportCreatorCampaignData.mockRejectedValue({
+      status: 500,
+      message: 'Request failed with status code 500',
+    });
+    apiMocks.exportCampaignReport.mockRejectedValue(new Error('Network error'));
+
+    renderPage();
+    await screen.findByRole('heading', { name: 'Solar Garden' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+
+    const csvAlert = await screen.findByRole('alert');
+    expect(csvAlert).toHaveClass('alert--error');
+    expect(csvAlert).toHaveTextContent('Export failed. Please try again.');
+    expect(csvAlert).not.toHaveTextContent(/limit|500/i);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByTestId('pie-chart')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Download Report' }));
+
+    const reportAlert = await screen.findByRole('alert');
+    expect(reportAlert).toHaveClass('alert--error');
+    expect(reportAlert).toHaveTextContent('Report download failed. Please try again.');
+    expect(reportAlert).not.toHaveTextContent(/limit|Network error/i);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.getByTestId('bar-chart')).toBeInTheDocument();
+  });
+
+  it('clears the rate-limit notice after a subsequent successful download', async () => {
+    const originalCreateObjectURL = URL.createObjectURL;
+    const originalRevokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:export');
+    URL.revokeObjectURL = vi.fn();
+    const anchorClick = vi
+      .spyOn(window.HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {});
+
+    try {
+      apiMocks.exportCreatorCampaignData
+        .mockRejectedValueOnce({ status: 429 })
+        .mockResolvedValueOnce({
+          blob: new Blob(['id,amount\n1,100'], { type: 'text/csv' }),
+          filename: 'solar-garden.csv',
+        });
+
+      renderPage();
+      await screen.findByRole('heading', { name: 'Solar Garden' });
+
+      await userEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+      expect(await screen.findByRole('status')).toHaveTextContent(/Export limit reached\./i);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+      expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+      expect(anchorClick).toHaveBeenCalledTimes(1);
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:export');
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    } finally {
+      URL.createObjectURL = originalCreateObjectURL;
+      URL.revokeObjectURL = originalRevokeObjectURL;
+      anchorClick.mockRestore();
+    }
+  });
+
+  it('clears an active export rate-limit notice when switching campaigns', async () => {
+    apiMocks.exportCreatorCampaignData.mockRejectedValue({ status: 429 });
+
+    renderWithProviders(
+      <>
+        <nav>
+          <Link to="/dashboard/analytics/camp-a">Go A</Link>
+          <Link to="/dashboard/analytics/camp-b">Go B</Link>
+        </nav>
+        <Routes>
+          <Route path="/dashboard/analytics/:campaignId" element={<CreatorCampaignAnalytics />} />
+        </Routes>
+      </>,
+      { route: '/dashboard/analytics/camp-a' }
+    );
+
+    await screen.findByRole('heading', { name: 'Solar Garden' });
+    await userEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(/Export limit reached\./i);
+
+    await userEvent.click(screen.getByRole('link', { name: 'Go B' }));
+    await screen.findByRole('heading', { name: 'Solar Garden' });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
 });

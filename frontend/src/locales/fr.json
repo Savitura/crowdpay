@@ -855,5 +855,11 @@
       "open": "Publié",
       "closed": "Fermé"
     }
+  },
+  "creatorCampaignAnalytics": {
+    "exportRateLimitTitle": "Limite d'exportation atteinte.",
+    "exportRateLimitGuidance": "Trop de demandes de téléchargement ont été effectuées récemment. Patientez avant de réessayer : vos graphiques analytiques restent disponibles.",
+    "exportFailed": "L'exportation a échoué. Veuillez réessayer.",
+    "reportDownloadFailed": "Le téléchargement du rapport a échoué. Veuillez réessayer."
   }
 }

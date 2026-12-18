@@ -22,6 +22,21 @@ import {
 
 const DONUT_COLORS = ['#7c3aed', '#22c55e', '#f59e0b', '#ef4444', '#3b82f6', '#ec4899', '#14b8a6'];
 
+function isRateLimitError(err) {
+  return err?.status === 429 || err?.response?.status === 429;
+}
+
+function triggerBlobDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 function StatCard({ label, value }) {
   return (
     <div className="campaign-card" style={{ minHeight: 'auto', padding: '0.6rem 0.75rem' }}>
@@ -40,9 +55,12 @@ export default function CreatorCampaignAnalytics() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [errorCampaignId, setErrorCampaignId] = useState(null);
+  const [exportFeedback, setExportFeedback] = useState(null);
   const [exporting, setExporting] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const analyticsRequestIdRef = useRef(0);
+  const activeCampaignIdRef = useRef(campaignId);
+  activeCampaignIdRef.current = campaignId;
 
   const isCreator = user?.role === 'creator' || user?.role === 'admin';
 
@@ -55,6 +73,7 @@ export default function CreatorCampaignAnalytics() {
     setLoadedCampaignId(null);
     setError('');
     setErrorCampaignId(null);
+    setExportFeedback(null);
     api
       .getCreatorCampaignAnalytics(campaignId)
       .then((result) => {
@@ -82,52 +101,66 @@ export default function CreatorCampaignAnalytics() {
   const handleExport = useCallback(async () => {
     if (!campaignId) return;
     setExporting(true);
-    setError('');
-    setErrorCampaignId(null);
+    setExportFeedback((prev) =>
+      prev?.campaignId === campaignId && prev.kind === 'rate_limit' ? prev : null
+    );
     try {
       const { blob, filename } = await api.exportCreatorCampaignData(campaignId);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      if (err.status === 429) {
-        setError('Daily export limit reached (5/day). Try again tomorrow.');
-      } else {
-        setError(err.message || 'Export failed');
+      triggerBlobDownload(blob, filename);
+      if (activeCampaignIdRef.current === campaignId) {
+        setExportFeedback(null);
       }
-      setErrorCampaignId(campaignId);
+    } catch (err) {
+      if (activeCampaignIdRef.current !== campaignId) return;
+      if (isRateLimitError(err)) {
+        setExportFeedback({
+          campaignId,
+          kind: 'rate_limit',
+          message: t('creatorCampaignAnalytics.exportRateLimitGuidance'),
+        });
+      } else {
+        setExportFeedback({
+          campaignId,
+          kind: 'error',
+          message: t('creatorCampaignAnalytics.exportFailed'),
+        });
+      }
     } finally {
       setExporting(false);
     }
-  }, [campaignId]);
+  }, [campaignId, t]);
 
   const handleDownloadReport = useCallback(async () => {
     if (!campaignId) return;
     setDownloadingPdf(true);
-    setError('');
-    setErrorCampaignId(null);
+    setExportFeedback((prev) =>
+      prev?.campaignId === campaignId && prev.kind === 'rate_limit' ? prev : null
+    );
     try {
       const { blob, filename } = await api.exportCampaignReport(campaignId);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      triggerBlobDownload(blob, filename);
+      if (activeCampaignIdRef.current === campaignId) {
+        setExportFeedback(null);
+      }
     } catch (err) {
-      setError(err.message || 'Report download failed');
-      setErrorCampaignId(campaignId);
+      if (activeCampaignIdRef.current !== campaignId) return;
+      if (isRateLimitError(err)) {
+        setExportFeedback({
+          campaignId,
+          kind: 'rate_limit',
+          message: t('creatorCampaignAnalytics.exportRateLimitGuidance'),
+        });
+      } else {
+        setExportFeedback({
+          campaignId,
+          kind: 'error',
+          message: t('creatorCampaignAnalytics.reportDownloadFailed'),
+        });
+      }
     } finally {
       setDownloadingPdf(false);
     }
-  }, [campaignId]);
+  }, [campaignId, t]);
 
   if (!ready) return null;
   if (!user) return <Navigate to="/login" replace />;
@@ -135,6 +168,7 @@ export default function CreatorCampaignAnalytics() {
 
   const activeData = loadedCampaignId === campaignId ? data : null;
   const activeError = errorCampaignId === campaignId ? error : '';
+  const activeExportFeedback = exportFeedback?.campaignId === campaignId ? exportFeedback : null;
 
   const retention = activeData?.contributor_retention;
   const retentionData = retention
@@ -198,7 +232,42 @@ export default function CreatorCampaignAnalytics() {
         </div>
       </div>
 
-      {activeError && <p className="alert alert--error">{activeError}</p>}
+      {activeError && (
+        <p className="alert alert--error" role="alert" style={{ marginBottom: '1rem' }}>
+          {activeError}
+        </p>
+      )}
+      {activeExportFeedback?.kind === 'rate_limit' && (
+        <div
+          className="alert alert--warning"
+          role="status"
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-start',
+            gap: '0.75rem',
+            marginBottom: '1rem',
+          }}
+        >
+          <div>
+            <strong>{t('creatorCampaignAnalytics.exportRateLimitTitle')}</strong>{' '}
+            {activeExportFeedback.message}
+          </div>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => setExportFeedback(null)}
+            style={{ padding: '0.2rem 0.6rem', fontSize: '0.8rem', flexShrink: 0 }}
+          >
+            {t('common.dismiss')}
+          </button>
+        </div>
+      )}
+      {activeExportFeedback?.kind === 'error' && (
+        <p className="alert alert--error" role="alert" style={{ marginBottom: '1rem' }}>
+          {activeExportFeedback.message}
+        </p>
+      )}
       {loading && <p style={{ color: 'var(--color-text-hint)' }}>{t('common.loading')}</p>}
 
       {campaignId && (
