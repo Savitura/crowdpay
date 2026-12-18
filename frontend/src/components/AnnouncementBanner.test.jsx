@@ -10,6 +10,12 @@ vi.mock('../services/api', () => ({
   },
 }));
 
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key, fallback) => (typeof fallback === 'string' ? fallback : key),
+  }),
+}));
+
 describe('AnnouncementBanner', () => {
   beforeEach(() => {
     localStorage.clear();
