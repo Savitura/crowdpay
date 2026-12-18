@@ -855,5 +855,32 @@
       "open": "Publié",
       "closed": "Fermé"
     }
+  },
+  "taxReceipts": {
+    "title": "Reçus fiscaux",
+    "description": "Téléchargez vos reçus de contribution pour vos dossiers.",
+    "downloadAll": "Télécharger tous les PDF",
+    "downloadOne": "Télécharger le PDF",
+    "preparing": "Préparation...",
+    "loading": "Chargement des reçus...",
+    "empty": "Aucun reçu de contribution n'est encore disponible.",
+    "browseCampaigns": "Parcourir les campagnes",
+    "viewTransaction": "Voir la transaction",
+    "loadError": "Impossible de charger les reçus fiscaux",
+    "downloadAllError": "Impossible de télécharger les reçus",
+    "downloadOneError": "Impossible de télécharger le reçu",
+    "status": {
+      "active": "Active",
+      "funded": "Financée",
+      "in_progress": "En cours",
+      "completed": "Terminée",
+      "closed": "Fermée",
+      "withdrawn": "Retirée",
+      "failed": "Échouée",
+      "refunded": "Remboursée",
+      "draft": "Brouillon",
+      "disputed": "Litige en cours",
+      "unknown": "Statut indisponible"
+    }
   }
 }

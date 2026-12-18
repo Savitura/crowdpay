@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import TaxReceipts from './TaxReceipts';
+import { useTranslation } from 'react-i18next';
+import TaxReceipts, { formatReceiptDate, receiptStatusKey } from './TaxReceipts';
 
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual('react-router-dom');
@@ -186,11 +187,71 @@ describe('TaxReceipts', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/active/)).toBeInTheDocument();
+      expect(screen.getByText(/\| Active$/)).toBeInTheDocument();
     });
 
-    expect(screen.getByText(/funded/)).toBeInTheDocument();
-    expect(screen.getByText(/completed/)).toBeInTheDocument();
+    expect(screen.getByText(/\| Funded$/)).toBeInTheDocument();
+    expect(screen.getByText(/\| Completed$/)).toBeInTheDocument();
+    // Raw internal status strings never reach the row.
+    expect(screen.queryByText(/\| (active|funded|completed)$/)).not.toBeInTheDocument();
+  });
+
+  it('formats receipt dates with the active locale', () => {
+    const iso = '2024-01-15T10:30:00Z';
+    expect(formatReceiptDate(iso, 'en')).toBe(
+      new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(
+        new Date(iso)
+      )
+    );
+    expect(formatReceiptDate(iso, 'fr')).toBe(
+      new Intl.DateTimeFormat('fr', { dateStyle: 'medium', timeStyle: 'short' }).format(
+        new Date(iso)
+      )
+    );
+    expect(formatReceiptDate('not-a-date', 'en')).toBe('');
+    expect(formatReceiptDate(null, 'en')).toBe('');
+  });
+
+  it('maps unknown statuses to a translated fallback instead of the raw value', () => {
+    expect(receiptStatusKey('in_progress')).toBe('taxReceipts.status.in_progress');
+    expect(receiptStatusKey('some_internal_state')).toBe('taxReceipts.status.unknown');
+    expect(receiptStatusKey(undefined)).toBe('taxReceipts.status.unknown');
+  });
+
+  describe('in French', () => {
+    let i18n;
+
+    beforeEach(() => {
+      i18n = useTranslation().i18n;
+      i18n.language = 'fr';
+    });
+
+    afterEach(() => {
+      i18n.language = 'en';
+    });
+
+    it('renders row dates, statuses and actions in French', async () => {
+      const receipts = [
+        { ...mockReceipts[0], created_at: '2024-01-15T10:30:00Z', campaign_status: 'in_progress' },
+        { ...mockReceipts[1], created_at: '2024-02-20T14:45:00Z', campaign_status: 'mystery' },
+      ];
+      api.getTaxReceipts.mockResolvedValue({ receipts });
+      render(
+        <MemoryRouter>
+          <TaxReceipts />
+        </MemoryRouter>
+      );
+
+      const frDate = formatReceiptDate('2024-01-15T10:30:00Z', 'fr');
+      await waitFor(() => {
+        expect(screen.getByText(`${frDate} | En cours`)).toBeInTheDocument();
+      });
+      expect(screen.getByText(/\| Statut indisponible$/)).toBeInTheDocument();
+      expect(screen.queryByText(/in_progress|mystery/)).not.toBeInTheDocument();
+      expect(screen.getAllByText('Voir la transaction')).toHaveLength(2);
+      expect(screen.getAllByRole('button', { name: 'Télécharger le PDF' })).toHaveLength(2);
+      expect(screen.getByText('Reçus fiscaux')).toBeInTheDocument();
+    });
   });
 
   it('renders transaction links when tx_hash is present', async () => {
