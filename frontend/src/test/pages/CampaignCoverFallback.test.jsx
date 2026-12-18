@@ -29,6 +29,9 @@ vi.mock('react-router-dom', async () => {
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key, options) => {
+      if (typeof key === 'string' && key.startsWith('translation:')) {
+        return key.replace('translation:', '');
+      }
       if (options && typeof options.count === 'number') {
         return `${options.count} backers`;
       }
