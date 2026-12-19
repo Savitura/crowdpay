@@ -325,6 +325,48 @@ test('getRecommendedCampaigns filters out deleted, hidden, and duplicate campaig
   assert.ok(recommendationsQuery.includes("c.status = 'active'"));
 });
 
+test('fallback recommendations exclude dismissed campaigns', async () => {
+  const service = buildService({
+    queryImpl: async sql => {
+      if (sql.includes('FROM users WHERE id')) return { rows: [{ id: 'user-1' }] };
+      if (sql.includes('FROM campaign_recommendations cr')) return { rows: [] };
+      if (sql.includes('FROM campaigns c') && sql.includes('campaign_recommendation_dismissals')) {
+        return {
+          rows: [
+            {
+              id: 'eligible-campaign',
+              title: 'Eligible Campaign',
+              creator_name: 'Ada',
+              backer_count: 2,
+            },
+          ],
+        };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+  });
+
+  const result = await service.getRecommendedCampaigns('user-1');
+  assert.equal(result.length, 1);
+  assert.equal(result[0].id, 'eligible-campaign');
+});
+
+test('fallback recommendations return no results when every candidate was dismissed', async () => {
+  const service = buildService({
+    queryImpl: async sql => {
+      if (sql.includes('FROM users WHERE id')) return { rows: [{ id: 'user-1' }] };
+      if (sql.includes('FROM campaign_recommendations cr')) return { rows: [] };
+      if (sql.includes('FROM campaigns c') && sql.includes('campaign_recommendation_dismissals')) {
+        return { rows: [] };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+  });
+
+  const result = await service.getRecommendedCampaigns('user-1');
+  assert.deepEqual(result, []);
+});
+
 test('getRecommendedCampaigns returns empty array on error', async () => {
   const service = buildService({
     queryImpl: async () => {
