@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { api } from '../services/api';
 
 const POLL_INTERVAL_MS = 60_000;
@@ -33,6 +34,7 @@ function sortAnnouncements(announcements) {
 }
 
 export default function AnnouncementBanner() {
+  const { t } = useTranslation();
   const [announcements, setAnnouncements] = useState([]);
   const [dismissed, setDismissed] = useState(() => readDismissed());
 
@@ -83,7 +85,7 @@ export default function AnnouncementBanner() {
             target="_blank"
             rel="noreferrer"
           >
-            Details
+            {t('common.details', 'Details')}
           </a>
         )}
       </div>
