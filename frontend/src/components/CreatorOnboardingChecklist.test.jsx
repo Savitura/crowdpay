@@ -68,6 +68,21 @@ describe('CreatorOnboardingChecklist', () => {
       expect(bar).toHaveAttribute('aria-valuemax', '100');
     });
 
+    it('exposes a named progress bar and completed versus incomplete step status', () => {
+      renderChecklist({ user: { ...creator, name: 'Ada' } });
+
+      const bar = screen.getByRole('progressbar', { name: 'Creator setup checklist progress' });
+      expect(bar).toHaveAttribute('aria-valuenow', '14');
+      expect(bar).toHaveAttribute('aria-valuetext', '1 of 7 steps complete');
+
+      const done = screen.getByText('Complete profile').closest('li');
+      expect(within(done).getByText('Completed')).toBeInTheDocument();
+      expect(within(done).queryByRole('link')).not.toBeInTheDocument();
+
+      const pending = screen.getByRole('link', { name: 'Connect Stellar wallet' }).closest('li');
+      expect(within(pending).getByText('Incomplete')).toBeInTheDocument();
+    });
+
     it('counts profile, wallet and KYC from the user record', () => {
       renderChecklist({
         user: {

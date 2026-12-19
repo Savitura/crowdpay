@@ -889,6 +889,7 @@
       "disputed": "Dispute in progress",
       "unknown": "Status unavailable"
     }
+  },
   "creatorCampaignAnalytics": {
     "exportRateLimitTitle": "Export limit reached.",
     "exportRateLimitGuidance": "Too many download requests were made recently. Wait a while before trying again—your analytics charts remain available.",
