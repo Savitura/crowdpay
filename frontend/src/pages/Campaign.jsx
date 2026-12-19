@@ -687,9 +687,9 @@ export default function Campaign() {
         </div>
       )}
 
-      {campaign.cover_image_url && !coverLoadError ? (
+      {(campaign.cover_image_url || campaign.coverImage) && !coverLoadError ? (
         <img
-          src={campaign.cover_image_url}
+          src={campaign.cover_image_url || campaign.coverImage}
           alt={campaign.title}
           style={styles.detailCoverImage}
           onError={() => setCoverLoadError(true)}
