@@ -18,11 +18,14 @@ const CATEGORY_COLORS = {
   other: '#6b7280',
 };
 
-function daysLeft(deadline) {
-  if (!deadline) return 'No deadline';
-  const diff = Math.ceil((new Date(deadline) - Date.now()) / (1000 * 60 * 60 * 24));
-  if (diff < 0) return 'Ended';
-  if (diff === 0) return 'Last day';
+function daysLeft(deadline, now = Date.now()) {
+  if (!deadline) return 'Unknown deadline';
+  const deadlineDate = new Date(deadline);
+  if (Number.isNaN(deadlineDate.getTime())) return 'Unknown deadline';
+  if (deadlineDate.getTime() <= now) return 'Ended';
+  if (deadlineDate.toDateString() === new Date(now).toDateString()) return 'Ending today';
+
+  const diff = Math.ceil((deadlineDate.getTime() - now) / (1000 * 60 * 60 * 24));
   return `${diff} day${diff !== 1 ? 's' : ''} left`;
 }
 
@@ -65,8 +68,15 @@ export default function CampaignCompare() {
         c.category?.toLowerCase().includes(search.toLowerCase()))
   );
 
+  const campaignAssets = new Set(
+    selected.map((campaign) => campaign.asset_type?.trim().toUpperCase() || 'UNKNOWN ASSET')
+  );
+  const canSortAmounts = campaignAssets.size === 1 && !campaignAssets.has('UNKNOWN ASSET');
+  const effectiveSortBy =
+    !canSortAmounts && ['raised', 'target'].includes(sortBy) ? 'progress' : sortBy;
+
   const sorted = [...selected].sort((a, b) => {
-    switch (sortBy) {
+    switch (effectiveSortBy) {
       case 'progress':
         return b.raised_amount / b.target_amount - a.raised_amount / a.target_amount;
       case 'raised':
@@ -127,7 +137,8 @@ export default function CampaignCompare() {
                   <span className="font-medium text-gray-900 truncate mr-2">{camp.title}</span>
                   <span className="text-xs text-gray-400 shrink-0">
                     {Number(camp.raised_amount).toLocaleString()} /{' '}
-                    {Number(camp.target_amount).toLocaleString()}
+                    {Number(camp.target_amount).toLocaleString()}{' '}
+                    {camp.asset_type || 'Unknown asset'}
                   </span>
                 </button>
               ))
@@ -162,7 +173,13 @@ export default function CampaignCompare() {
                 type="button"
                 key={opt}
                 onClick={() => setSortBy(opt)}
-                className={`px-2 py-1 rounded ${sortBy === opt ? 'bg-indigo-100 text-indigo-700 font-medium' : 'hover:bg-gray-100'}`}
+                disabled={!canSortAmounts && ['raised', 'target'].includes(opt)}
+                title={
+                  !canSortAmounts && ['raised', 'target'].includes(opt)
+                    ? 'Amount sorting requires campaigns with the same known asset'
+                    : undefined
+                }
+                className={`px-2 py-1 rounded disabled:cursor-not-allowed disabled:opacity-40 ${effectiveSortBy === opt ? 'bg-indigo-100 text-indigo-700 font-medium' : 'hover:bg-gray-100'}`}
               >
                 {opt.charAt(0).toUpperCase() + opt.slice(1)}
               </button>
@@ -207,7 +224,8 @@ export default function CampaignCompare() {
                   <td className="text-sm text-gray-500 py-3 pr-4 font-medium">Target</td>
                   {sorted.map((camp) => (
                     <td key={camp.id} className="py-3 px-2 text-sm font-semibold">
-                      {Number(camp.target_amount).toLocaleString()}
+                      {Number(camp.target_amount).toLocaleString()}{' '}
+                      {camp.asset_type || 'Unknown asset'}
                     </td>
                   ))}
                 </tr>
@@ -216,7 +234,8 @@ export default function CampaignCompare() {
                   <td className="text-sm text-gray-500 py-3 pr-4 font-medium">Raised</td>
                   {sorted.map((camp) => (
                     <td key={camp.id} className="py-3 px-2 text-sm font-semibold text-green-600">
-                      {Number(camp.raised_amount).toLocaleString()}
+                      {Number(camp.raised_amount).toLocaleString()}{' '}
+                      {camp.asset_type || 'Unknown asset'}
                     </td>
                   ))}
                 </tr>
