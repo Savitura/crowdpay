@@ -39,12 +39,15 @@ export default function CampaignCompare() {
   const [sortBy, setSortBy] = useState('progress');
 
   useEffect(() => {
-    api
-      .getCampaigns({ limit: 50 })
-      .then((res) => setAllCampaigns(res.data || []))
+    const params = { limit: 50 };
+    const query = search.trim();
+    if (query) params.search = query;
+    setLoading(true);
+    Promise.resolve(api.getCampaigns(params))
+      .then((res) => setAllCampaigns(res?.data || []))
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, []);
+  }, [search]);
 
   const handleAddCampaign = useCallback(
     (camp) => {
@@ -64,7 +67,8 @@ export default function CampaignCompare() {
   const filtered = allCampaigns.filter(
     (c) =>
       !selected.some((s) => s.id === c.id) &&
-      (c.title?.toLowerCase().includes(search.toLowerCase()) ||
+      (!search.trim() ||
+        c.title?.toLowerCase().includes(search.toLowerCase()) ||
         c.category?.toLowerCase().includes(search.toLowerCase()))
   );
 

@@ -65,7 +65,7 @@ describe('CampaignCompare component', () => {
   });
 
   it('fetches campaigns on mount and renders header', async () => {
-    api.getCampaigns.mockResolvedValueOnce({ data: mockCampaignsList });
+    api.getCampaigns.mockResolvedValue({ data: mockCampaignsList });
 
     render(
       <MemoryRouter>
@@ -81,7 +81,7 @@ describe('CampaignCompare component', () => {
   });
 
   it('opens campaign selector and adds multiple campaigns for comparison', async () => {
-    api.getCampaigns.mockResolvedValueOnce({ data: mockCampaignsList });
+    api.getCampaigns.mockResolvedValue({ data: mockCampaignsList });
 
     render(
       <MemoryRouter>
@@ -108,7 +108,7 @@ describe('CampaignCompare component', () => {
   });
 
   it('filters campaign choices by search input in selector dropdown', async () => {
-    api.getCampaigns.mockResolvedValueOnce({ data: mockCampaignsList });
+    api.getCampaigns.mockResolvedValue({ data: mockCampaignsList });
 
     render(
       <MemoryRouter>
@@ -130,7 +130,7 @@ describe('CampaignCompare component', () => {
   });
 
   it('shows no matching campaigns message when search query yields no results', async () => {
-    api.getCampaigns.mockResolvedValueOnce({ data: mockCampaignsList });
+    api.getCampaigns.mockResolvedValue({ data: mockCampaignsList });
 
     render(
       <MemoryRouter>
@@ -151,7 +151,7 @@ describe('CampaignCompare component', () => {
   });
 
   it('enforces maximum comparison limit of 4 campaigns', async () => {
-    api.getCampaigns.mockResolvedValueOnce({ data: mockCampaignsList });
+    api.getCampaigns.mockResolvedValue({ data: mockCampaignsList });
 
     render(
       <MemoryRouter>
@@ -174,7 +174,7 @@ describe('CampaignCompare component', () => {
   });
 
   it('allows removing a campaign from comparison view', async () => {
-    api.getCampaigns.mockResolvedValueOnce({ data: mockCampaignsList });
+    api.getCampaigns.mockResolvedValue({ data: mockCampaignsList });
 
     render(
       <MemoryRouter>
@@ -203,7 +203,7 @@ describe('CampaignCompare component', () => {
   it('distinguishes ended, ending today, distant, invalid, and missing deadlines at a fixed time', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 6, 14, 12, 0, 0));
-    api.getCampaigns.mockResolvedValueOnce({
+    api.getCampaigns.mockResolvedValue({
       data: [
         { ...mockCampaignsList[0], deadline: new Date(2026, 6, 14, 11).toISOString() },
         { ...mockCampaignsList[1], deadline: new Date(2026, 6, 14, 23, 59).toISOString() },
@@ -239,7 +239,7 @@ describe('CampaignCompare component', () => {
   });
 
   it('shows missing deadlines as unknown', async () => {
-    api.getCampaigns.mockResolvedValueOnce({
+    api.getCampaigns.mockResolvedValue({
       data: [{ ...mockCampaignsList[0], deadline: null }],
     });
 
@@ -256,7 +256,7 @@ describe('CampaignCompare component', () => {
   });
 
   it('shows currency units and disables nominal amount sorts for mixed assets', async () => {
-    api.getCampaigns.mockResolvedValueOnce({
+    api.getCampaigns.mockResolvedValue({
       data: [mockCampaignsList[0], { ...mockCampaignsList[1], asset_type: 'XLM' }],
     });
 
@@ -278,7 +278,7 @@ describe('CampaignCompare component', () => {
   });
 
   it('allows amount sorting when all selected campaigns use the same asset', async () => {
-    api.getCampaigns.mockResolvedValueOnce({ data: mockCampaignsList });
+    api.getCampaigns.mockResolvedValue({ data: mockCampaignsList });
 
     render(
       <MemoryRouter>
@@ -302,5 +302,48 @@ describe('CampaignCompare component', () => {
       'Tech Innovation',
       'Arts Festival',
     ]);
+  });
+
+  it('finds a campaign outside the first response through server-backed search', async () => {
+    api.getCampaigns.mockImplementation(async (params = {}) => {
+      if (params.search === 'Outside') {
+        return {
+          data: [
+            {
+              id: '99',
+              title: 'Outside Page Campaign',
+              category: 'community',
+              raised_amount: 10,
+              target_amount: 100,
+              asset_type: 'USDC',
+            },
+          ],
+        };
+      }
+      return { data: mockCampaignsList };
+    });
+
+    render(
+      <MemoryRouter>
+        <CampaignCompare />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(api.getCampaigns).toHaveBeenCalled();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add Campaign' }));
+    fireEvent.change(screen.getByPlaceholderText('Search campaigns...'), {
+      target: { value: 'Outside' },
+    });
+
+    expect(await screen.findByText('Outside Page Campaign')).toBeInTheDocument();
+    expect(api.getCampaigns).toHaveBeenCalledWith(expect.objectContaining({ search: 'Outside' }));
+
+    fireEvent.change(screen.getByPlaceholderText('Search campaigns...'), {
+      target: { value: '' },
+    });
+    expect(await screen.findByText('Tech Innovation')).toBeInTheDocument();
   });
 });

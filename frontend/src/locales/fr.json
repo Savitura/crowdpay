@@ -889,6 +889,7 @@
       "disputed": "Litige en cours",
       "unknown": "Statut indisponible"
     }
+  },
   "creatorCampaignAnalytics": {
     "exportRateLimitTitle": "Limite d'exportation atteinte.",
     "exportRateLimitGuidance": "Trop de demandes de téléchargement ont été effectuées récemment. Patientez avant de réessayer : vos graphiques analytiques restent disponibles.",
