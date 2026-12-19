@@ -165,6 +165,47 @@ describe('CreatorAnalytics page', () => {
     expect(titles()[0]).toBe('Library Fund');
   });
 
+  it('preserves the original order when metric values are equal', async () => {
+    apiMocks.getMyCampaigns.mockResolvedValue({
+      data: [
+        {
+          id: 'camp-first',
+          title: 'First Campaign',
+          raised_amount: 500,
+          target_amount: 1000,
+          contributor_count: 2,
+          status: 'active',
+        },
+        {
+          id: 'camp-second',
+          title: 'Second Campaign',
+          raised_amount: 500,
+          target_amount: 1000,
+          contributor_count: 2,
+          status: 'active',
+        },
+      ],
+    });
+
+    renderWithProviders(<CreatorAnalytics />);
+    await screen.findByText('Campaign Performance');
+
+    const performanceCard = screen.getByText('Campaign Performance').parentElement;
+    const titles = () =>
+      within(performanceCard)
+        .getAllByRole('link')
+        .map((link) => link.textContent);
+    const raisedHeader = within(performanceCard).getByRole('columnheader', { name: /Raised/ });
+
+    expect(titles()).toEqual(['First Campaign', 'Second Campaign']);
+
+    await userEvent.click(raisedHeader);
+    expect(titles()).toEqual(['First Campaign', 'Second Campaign']);
+
+    await userEvent.click(raisedHeader);
+    expect(titles()).toEqual(['First Campaign', 'Second Campaign']);
+  });
+
   it('shows the load error and stays on the page', async () => {
     apiMocks.getCreatorAnalyticsOverview.mockRejectedValue(new Error('Analytics unavailable'));
 

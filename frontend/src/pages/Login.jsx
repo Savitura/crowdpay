@@ -98,12 +98,22 @@ export default function Login() {
       <form noValidate onSubmit={handleSubmit} style={styles.form}>
         {step === 1 ? (
           <>
+            <label htmlFor="login-email" className="sr-only">
+              {t('login.email')}
+            </label>
             <input
+              id="login-email"
+              name="email"
               type="email"
               placeholder={t('login.email')}
               value={form.email}
               onChange={set('email')}
               required
+              autoComplete="email"
+              inputMode="email"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
             />
             <div style={styles.passwordWrapper}>
               <input

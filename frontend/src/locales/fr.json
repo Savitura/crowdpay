@@ -559,6 +559,12 @@
     "loadingCampaigns": "Chargement de vos campagnes...",
     "noCreatedCampaigns": "Vous n'avez créé aucune campagne.",
     "noCreatedCampaignsHint": "Lancez une campagne ou consultez l'historique de vos soutiens dans Mes contributions.",
+    "overviewLoadFallback": "Veuillez réessayer.",
+    "campaignsLoadFallback": "Veuillez réessayer.",
+    "overviewLoadError": "Impossible de charger le tableau de bord : {{error}}",
+    "campaignsLoadError": "Impossible de charger vos campagnes : {{error}}",
+    "retryOverview": "Réessayer le chargement du tableau de bord",
+    "retryCampaigns": "Réessayer les campagnes",
     "loadingReferrals": "Chargement des données de parrainage...",
     "noReferralActivity": "Aucune activité de parrainage pour le moment.",
     "noReferralCampaigns": "Aucune campagne pour le moment.",
@@ -780,6 +786,7 @@
     "subtitle": "Configurez-le une seule fois pour cette campagne. Ce que vous désactivez ici ne l'est que pour elle : vos autres campagnes continuent de vous notifier.",
     "loading": "Chargement de vos préférences…",
     "loadError": "Impossible de charger vos préférences de communication.",
+    "retry": "Réessayer",
     "saveError": "Impossible d'enregistrer cette préférence.",
     "reset": "Réinitialiser",
     "resetting": "Réinitialisation…",
@@ -882,5 +889,10 @@
       "disputed": "Litige en cours",
       "unknown": "Statut indisponible"
     }
+  "creatorCampaignAnalytics": {
+    "exportRateLimitTitle": "Limite d'exportation atteinte.",
+    "exportRateLimitGuidance": "Trop de demandes de téléchargement ont été effectuées récemment. Patientez avant de réessayer : vos graphiques analytiques restent disponibles.",
+    "exportFailed": "L'exportation a échoué. Veuillez réessayer.",
+    "reportDownloadFailed": "Le téléchargement du rapport a échoué. Veuillez réessayer."
   }
 }

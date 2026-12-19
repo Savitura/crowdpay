@@ -543,6 +543,12 @@
     "loadingCampaigns": "Loading your campaigns...",
     "noCreatedCampaigns": "You have not created any campaigns.",
     "noCreatedCampaignsHint": "Start a campaign or view your backing history in My Contributions.",
+    "overviewLoadFallback": "Please try again.",
+    "campaignsLoadFallback": "Please try again.",
+    "overviewLoadError": "Could not load the dashboard overview: {{error}}",
+    "campaignsLoadError": "Could not load your campaigns: {{error}}",
+    "retryOverview": "Retry dashboard overview",
+    "retryCampaigns": "Retry campaigns",
     "loadingReferrals": "Loading referral data...",
     "noReferralActivity": "No referral activity yet.",
     "noReferralCampaigns": "No campaigns yet.",
@@ -780,6 +786,7 @@
     "subtitle": "Set this once for this campaign. Anything you switch off here is muted here only — your other campaigns keep notifying you as usual.",
     "loading": "Loading your preferences…",
     "loadError": "Could not load your communication preferences.",
+    "retry": "Retry",
     "saveError": "Could not save that preference.",
     "reset": "Reset to default",
     "resetting": "Resetting…",
@@ -882,5 +889,10 @@
       "disputed": "Dispute in progress",
       "unknown": "Status unavailable"
     }
+  "creatorCampaignAnalytics": {
+    "exportRateLimitTitle": "Export limit reached.",
+    "exportRateLimitGuidance": "Too many download requests were made recently. Wait a while before trying again—your analytics charts remain available.",
+    "exportFailed": "Export failed. Please try again.",
+    "reportDownloadFailed": "Report download failed. Please try again."
   }
 }

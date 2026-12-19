@@ -92,6 +92,8 @@ export default function NotificationSettings() {
   // campaigns the caller actually muted something for.
   const [campaignOverrides, setCampaignOverrides] = useState([]);
   const [overridesLoading, setOverridesLoading] = useState(true);
+  const [overridesLoadFailed, setOverridesLoadFailed] = useState(false);
+  const [overridesRetryCount, setOverridesRetryCount] = useState(0);
   const [resetting, setResetting] = useState(false);
 
   const loadPreferences = useCallback(async () => {
@@ -144,13 +146,15 @@ export default function NotificationSettings() {
   // switches, so they load (and fail) independently of `prefs`.
   useEffect(() => {
     let active = true;
+    setOverridesLoadFailed(false);
+    setOverridesLoading(true);
     api
       .getMyCommunicationPreferences()
       .then((data) => {
         if (active) setCampaignOverrides(data?.campaigns || []);
       })
       .catch(() => {
-        if (active) setCampaignOverrides([]);
+        if (active) setOverridesLoadFailed(true);
       })
       .finally(() => {
         if (active) setOverridesLoading(false);
@@ -158,7 +162,7 @@ export default function NotificationSettings() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [overridesRetryCount]);
 
   const handleResetCampaignOverrides = async () => {
     setResetting(true);
@@ -344,6 +348,19 @@ export default function NotificationSettings() {
           <p role="status" style={{ color: 'var(--color-text-hint)' }}>
             {t('communicationPreferences.loading')}
           </p>
+        ) : overridesLoadFailed ? (
+          <div role="alert">
+            <p style={{ color: 'var(--color-status-error)' }}>
+              {t('communicationPreferences.loadError')}
+            </p>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => setOverridesRetryCount((count) => count + 1)}
+            >
+              {t('communicationPreferences.retry')}
+            </button>
+          </div>
         ) : campaignOverrides.length === 0 ? (
           <p style={{ color: 'var(--color-text-hint)' }}>
             {t('communicationPreferences.noOverrides')}

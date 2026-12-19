@@ -289,6 +289,10 @@ export default function Dashboard() {
   const [isCampaignsPageLoading, setIsCampaignsPageLoading] = useState(false);
   const [loadingContributions, setLoadingContributions] = useState(false);
   const [error, setError] = useState('');
+  const [overviewError, setOverviewError] = useState(null);
+  const [campaignsError, setCampaignsError] = useState(null);
+  const [overviewRetryCount, setOverviewRetryCount] = useState(0);
+  const [campaignsRetryCount, setCampaignsRetryCount] = useState(0);
   const [balance, setBalance] = useState(null);
   const [balanceLoading, setBalanceLoading] = useState(true);
   const [showDepositModal, setShowDepositModal] = useState(false);
@@ -323,6 +327,7 @@ export default function Dashboard() {
     setLoadingCampaigns(true);
     setLoadingContributions(true);
     setError('');
+    setOverviewError(null);
 
     api
       .getMyBalance()
@@ -341,7 +346,7 @@ export default function Dashboard() {
             .then(setDashAnalytics)
             .catch(() => {});
         })
-        .catch((err) => setError(err.message || 'Could not load dashboard'))
+        .catch((err) => setOverviewError({ message: err.message || '' }))
         .finally(() => {
           setLoadingCampaigns(false);
           setLoadingContributions(false);
@@ -350,11 +355,12 @@ export default function Dashboard() {
       setLoadingCampaigns(false);
       setLoadingContributions(false);
     }
-  }, [isCreator, user, updateUser]);
+  }, [isCreator, user, updateUser, overviewRetryCount]);
 
   useEffect(() => {
     if (!user || !isCreator) return;
     setIsCampaignsPageLoading(true);
+    setCampaignsError(null);
     api
       .getMyCampaigns({ page: campaignsPage, limit: 20 })
       .then((res) => {
@@ -368,12 +374,12 @@ export default function Dashboard() {
           setCampaignsTotal(res.length || 0);
         }
       })
-      .catch((err) => setError(err.message || 'Could not load campaigns'))
+      .catch((err) => setCampaignsError({ message: err.message || '' }))
       .finally(() => {
         setLoadingCampaigns(false);
         setIsCampaignsPageLoading(false);
       });
-  }, [isCreator, user, campaignsPage]);
+  }, [isCreator, user, campaignsPage, campaignsRetryCount]);
 
   const loadCampaignAnalytics = useCallback((id) => {
     setSelectedCampaignId(id);
@@ -631,7 +637,41 @@ export default function Dashboard() {
         ))}
       </div>
 
-      {error && <p className="alert alert--error">{error}</p>}
+      {overviewError && (
+        <div className="alert alert--error" role="alert" aria-live="assertive">
+          <p>
+            {t('dashboard.overviewLoadError', {
+              error: overviewError.message || t('dashboard.overviewLoadFallback'),
+            })}
+          </p>
+          <button type="button" onClick={() => setOverviewRetryCount((count) => count + 1)}>
+            {t('dashboard.retryOverview')}
+          </button>
+        </div>
+      )}
+      {campaignsError && (
+        <div className="alert alert--error" role="alert" aria-live="assertive">
+          <p>
+            {t('dashboard.campaignsLoadError', {
+              error: campaignsError.message || t('dashboard.campaignsLoadFallback'),
+            })}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setLoadingCampaigns(true);
+              setCampaignsRetryCount((count) => count + 1);
+            }}
+          >
+            {t('dashboard.retryCampaigns')}
+          </button>
+        </div>
+      )}
+      {error && (
+        <p className="alert alert--error" role="alert" aria-live="assertive">
+          {error}
+        </p>
+      )}
 
       {activeTab === 'campaigns' && (
         <section

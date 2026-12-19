@@ -116,11 +116,15 @@ export default function CreatorAnalytics() {
     contributor_count: c.contributor_count ?? 0,
   }));
 
-  const sorted = [...campaignsWithGoal].sort((a, b) => {
-    const av = a[sortField] ?? 0;
-    const bv = b[sortField] ?? 0;
-    return sortDir === 'asc' ? av - bv : bv - av;
-  });
+  const sorted = campaignsWithGoal
+    .map((campaign, originalIndex) => ({ campaign, originalIndex }))
+    .sort((a, b) => {
+      const av = a.campaign[sortField] ?? 0;
+      const bv = b.campaign[sortField] ?? 0;
+      const comparison = sortDir === 'asc' ? av - bv : bv - av;
+      return comparison || a.originalIndex - b.originalIndex;
+    })
+    .map(({ campaign }) => campaign);
 
   const benchmarkComparisons = benchmarks?.comparisons || [];
   const avgCreatorGoalPct =

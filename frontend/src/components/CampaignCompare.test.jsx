@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import React from 'react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import CampaignCompare from './CampaignCompare';
 import { api } from '../services/api';
@@ -76,6 +75,9 @@ describe('CampaignCompare component', () => {
 
     expect(screen.getByRole('heading', { name: 'Compare Campaigns' })).toBeInTheDocument();
     expect(api.getCampaigns).toHaveBeenCalledWith({ limit: 50 });
+    await act(async () => {
+      await Promise.resolve();
+    });
   });
 
   it('opens campaign selector and adds multiple campaigns for comparison', async () => {
@@ -196,5 +198,109 @@ describe('CampaignCompare component', () => {
     fireEvent.click(removeButton);
 
     expect(screen.queryByText('Tech Innovation')).not.toBeInTheDocument();
+  });
+
+  it('distinguishes ended, ending today, distant, invalid, and missing deadlines at a fixed time', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 6, 14, 12, 0, 0));
+    api.getCampaigns.mockResolvedValueOnce({
+      data: [
+        { ...mockCampaignsList[0], deadline: new Date(2026, 6, 14, 11).toISOString() },
+        { ...mockCampaignsList[1], deadline: new Date(2026, 6, 14, 23, 59).toISOString() },
+        { ...mockCampaignsList[2], deadline: new Date(2026, 6, 17, 12).toISOString() },
+        { ...mockCampaignsList[3], deadline: 'not-a-date' },
+      ],
+    });
+
+    try {
+      render(
+        <MemoryRouter>
+          <CampaignCompare />
+        </MemoryRouter>
+      );
+
+      for (const title of [
+        'Tech Innovation',
+        'Community Garden',
+        'Arts Festival',
+        'Clean Energy',
+      ]) {
+        fireEvent.click(await screen.findByRole('button', { name: 'Add Campaign' }));
+        fireEvent.click(screen.getByText(title));
+      }
+
+      expect(screen.getByText('Ended')).toBeInTheDocument();
+      expect(screen.getByText('Ending today')).toBeInTheDocument();
+      expect(screen.getByText('3 days left')).toBeInTheDocument();
+      expect(screen.getByText('Unknown deadline')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows missing deadlines as unknown', async () => {
+    api.getCampaigns.mockResolvedValueOnce({
+      data: [{ ...mockCampaignsList[0], deadline: null }],
+    });
+
+    render(
+      <MemoryRouter>
+        <CampaignCompare />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Campaign' }));
+    fireEvent.click(screen.getByText('Tech Innovation'));
+
+    expect(screen.getByText('Unknown deadline')).toBeInTheDocument();
+  });
+
+  it('shows currency units and disables nominal amount sorts for mixed assets', async () => {
+    api.getCampaigns.mockResolvedValueOnce({
+      data: [mockCampaignsList[0], { ...mockCampaignsList[1], asset_type: 'XLM' }],
+    });
+
+    render(
+      <MemoryRouter>
+        <CampaignCompare />
+      </MemoryRouter>
+    );
+
+    for (const title of ['Tech Innovation', 'Community Garden']) {
+      fireEvent.click(await screen.findByRole('button', { name: 'Add Campaign' }));
+      fireEvent.click(screen.getByText(title));
+    }
+
+    expect(screen.getByText('10,000 USDC')).toBeInTheDocument();
+    expect(screen.getByText('4,000 XLM')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Raised' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Target' })).toBeDisabled();
+  });
+
+  it('allows amount sorting when all selected campaigns use the same asset', async () => {
+    api.getCampaigns.mockResolvedValueOnce({ data: mockCampaignsList });
+
+    render(
+      <MemoryRouter>
+        <CampaignCompare />
+      </MemoryRouter>
+    );
+
+    for (const title of ['Tech Innovation', 'Arts Festival']) {
+      fireEvent.click(await screen.findByRole('button', { name: 'Add Campaign' }));
+      fireEvent.click(screen.getByText(title));
+    }
+
+    expect(screen.getByRole('button', { name: 'Raised' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Target' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Raised' }));
+
+    const campaignLinks = screen
+      .getAllByRole('link')
+      .filter((link) => ['Tech Innovation', 'Arts Festival'].includes(link.textContent));
+    expect(campaignLinks.map((link) => link.textContent)).toEqual([
+      'Tech Innovation',
+      'Arts Festival',
+    ]);
   });
 });
