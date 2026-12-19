@@ -164,6 +164,83 @@ describe('FollowedCampaigns Component', () => {
     expect(screen.getByText('Solar Power for Schools')).toBeInTheDocument();
   });
 
+  it('restores only the failed unfollow row and keeps a concurrent successful removal', async () => {
+    const mockCampaigns = [
+      {
+        id: 'c1',
+        title: 'Solar Power for Schools',
+        status: 'active',
+        raised_amount: 1000,
+        target_amount: 5000,
+        asset_type: 'USDC',
+        notify_updates: true,
+      },
+      {
+        id: 'c2',
+        title: 'Clean Water Wells',
+        status: 'active',
+        raised_amount: 2000,
+        target_amount: 4000,
+        asset_type: 'USDC',
+        notify_updates: false,
+      },
+      {
+        id: 'c3',
+        title: 'Library Rebuild',
+        status: 'active',
+        raised_amount: 500,
+        target_amount: 1500,
+        asset_type: 'USDC',
+        notify_updates: true,
+      },
+    ];
+    api.getFollowedCampaigns.mockResolvedValue(mockCampaigns);
+
+    let rejectFirst;
+    api.unfollowCampaign.mockImplementation((id) => {
+      if (id === 'c1') {
+        return new Promise((_, reject) => {
+          rejectFirst = reject;
+        });
+      }
+      return Promise.resolve({ success: true });
+    });
+    api.updateCampaignFollow.mockResolvedValue({ success: true });
+
+    render(
+      <MemoryRouter>
+        <FollowedCampaigns />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Solar Power for Schools')).toBeInTheDocument();
+    });
+
+    const unfollowButtons = screen.getAllByRole('button', { name: /unfollow/i });
+    fireEvent.click(unfollowButtons[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: /unfollow/i })[0]);
+
+    await waitFor(() => {
+      expect(screen.queryByText('Clean Water Wells')).not.toBeInTheDocument();
+    });
+
+    const remainingCard = screen.getByText('Library Rebuild').closest('article');
+    fireEvent.click(remainingCard.querySelector('input[type="checkbox"]'));
+
+    rejectFirst(new Error('Network error on unfollow'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Network error on unfollow')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Solar Power for Schools')).toBeInTheDocument();
+    expect(screen.queryByText('Clean Water Wells')).not.toBeInTheDocument();
+    expect(screen.getByText('Library Rebuild')).toBeInTheDocument();
+
+    const titles = screen.getAllByRole('link').map((link) => link.textContent);
+    expect(titles.indexOf('Solar Power for Schools')).toBeLessThan(titles.indexOf('Library Rebuild'));
+  });
+
   it('handles preference toggle action and error', async () => {
     const mockCampaigns = [
       {

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
 import EvidenceForm from './EvidenceForm';
 import { api } from '../services/api';
@@ -67,6 +68,25 @@ describe('EvidenceForm component', () => {
 
     // Back to 1 URL input
     expect(screen.getAllByPlaceholderText(/https:\/\/\.\.\./i)).toHaveLength(1);
+  });
+
+  it('labels each attachment field and moves keyboard focus when adding or removing a row', async () => {
+    const user = userEvent.setup();
+    render(<EvidenceForm disputeId="dispute-1" />);
+
+    expect(screen.getByLabelText('Attachment URL 1')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /\+ add url/i }));
+    const second = screen.getByLabelText('Attachment URL 2');
+    expect(second).toHaveFocus();
+    expect(second).toHaveAttribute('name', 'attachmentUrls[1]');
+
+    await user.click(screen.getByRole('button', { name: /remove attachment url 2/i }));
+    expect(screen.getByLabelText('Attachment URL 1')).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: /\+ add url/i }));
+    await user.click(screen.getByRole('button', { name: /remove attachment url 1/i }));
+    expect(screen.getByLabelText('Attachment URL 1')).toHaveFocus();
   });
 
   it('submits evidence successfully with trimmed text and valid URLs', async () => {
