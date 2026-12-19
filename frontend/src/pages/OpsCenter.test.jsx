@@ -120,12 +120,6 @@ describe('OpsCenter Component', () => {
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ incidents: [] }) });
       }
       return Promise.resolve({ ok: true, json: () => Promise.resolve({ wallets: [] }) });
-  it('defaults to sessionStorage and does not persist key in localStorage', async () => {
-    const user = userEvent.setup();
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: () => Promise.resolve({ data: {}, incidents: [], wallets: [] }),
     });
 
     render(<OpsCenter />);
@@ -144,6 +138,19 @@ describe('OpsCenter Component', () => {
     await waitFor(() => {
       expect(screen.getByText('80')).toBeInTheDocument();
       expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+  });
+
+  it('defaults to sessionStorage and does not persist key in localStorage', async () => {
+    const user = userEvent.setup();
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ data: {}, incidents: [], wallets: [] }),
+    });
+
+    render(<OpsCenter />);
+
     const rememberCheckbox = screen.getByRole('checkbox', {
       name: /Remember key/i,
     });

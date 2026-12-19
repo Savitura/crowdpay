@@ -107,8 +107,10 @@ describe('SubscriptionsPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry refresh' }));
 
     await waitFor(() => {
-      expect(api.getMySubscriptions).toHaveBeenCalledTimes(2);
+      expect(screen.getByText('cancelled', { exact: true })).toBeInTheDocument();
     });
+    expect(api.getMySubscriptions).toHaveBeenCalledTimes(3);
+    expect(api.cancelSubscription).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('Network error on refresh')).not.toBeInTheDocument();
   });
 
