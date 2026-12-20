@@ -857,6 +857,12 @@
     "noTextAnswers": "No written answers yet.",
     "history": "History",
     "noHistory": "No lifecycle events recorded.",
+    "retry": "Retry",
+    "resultsLoadError": "Could not load survey results.",
+    "historyLoadError": "Could not load survey history.",
+    "unsavedChanges": "Unsaved changes",
+    "versionLabel": "Server version {{version}}",
+    "savedWithPendingEdits": "Earlier draft saved. Newer edits are still unsaved.",
     "status": {
       "draft": "Draft created",
       "open": "Published",

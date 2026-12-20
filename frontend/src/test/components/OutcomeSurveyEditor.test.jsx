@@ -261,4 +261,140 @@ describe('OutcomeSurveyEditor (#960)', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('no longer open');
   });
+
+  it('keeps results visible and allows retrying when history fails (#1432)', async () => {
+    api.getOutcomeSurvey.mockResolvedValue({ survey: OPEN, response_count: 3, my_response: null });
+    api.getOutcomeSurveyResults.mockResolvedValue(RESULTS);
+    api.getOutcomeSurveyEvents
+      .mockRejectedValueOnce(new Error('History unavailable'))
+      .mockResolvedValueOnce(EVENTS);
+
+    renderWithProviders(<OutcomeSurveyEditor campaignId="campaign-1" />);
+
+    expect(await screen.findByText(/3 answered · 0 skipped of 3/)).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('History unavailable');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Draft created')).toBeInTheDocument();
+    expect(screen.getByText('Published')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('keeps history visible and allows retrying when results fail (#1432)', async () => {
+    api.getOutcomeSurvey.mockResolvedValue({ survey: OPEN, response_count: 3, my_response: null });
+    api.getOutcomeSurveyResults
+      .mockRejectedValueOnce(new Error('Results unavailable'))
+      .mockResolvedValueOnce(RESULTS);
+    api.getOutcomeSurveyEvents.mockResolvedValue(EVENTS);
+
+    renderWithProviders(<OutcomeSurveyEditor campaignId="campaign-1" />);
+
+    expect(await screen.findByText('Draft created')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Results unavailable');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText(/3 answered · 0 skipped of 3/)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('does not leak old results or history across campaign changes (#1432)', async () => {
+    let resolveOldResults;
+    const oldResultsPromise = new Promise((resolve) => {
+      resolveOldResults = resolve;
+    });
+
+    const OPEN_2 = { ...OPEN, id: 'survey-2', campaign_id: 'campaign-2', title: 'Second survey' };
+    const RESULTS_2 = {
+      survey: OPEN_2,
+      response_count: 1,
+      results: [
+        {
+          question_id: 'delivery',
+          prompt: 'Second campaign prompt?',
+          type: 'rating',
+          answered: 1,
+          skipped: 0,
+          average_rating: 5,
+          distribution: { 5: 1 },
+          sample_responses: [],
+        },
+      ],
+    };
+
+    api.getOutcomeSurvey.mockImplementation((id) =>
+      Promise.resolve({
+        survey: id === 'campaign-1' ? OPEN : OPEN_2,
+        response_count: id === 'campaign-1' ? 3 : 1,
+        my_response: null,
+      })
+    );
+    api.getOutcomeSurveyResults.mockImplementation((id) =>
+      id === 'campaign-1' ? oldResultsPromise : Promise.resolve(RESULTS_2)
+    );
+    api.getOutcomeSurveyEvents.mockImplementation((id) =>
+      Promise.resolve(
+        id === 'campaign-1'
+          ? EVENTS
+          : {
+              events: [
+                { id: 'e2-only', to_status: 'closed', created_at: '2026-10-01T10:00:00.000Z' },
+              ],
+            }
+      )
+    );
+
+    const { rerender } = renderWithProviders(<OutcomeSurveyEditor campaignId="campaign-1" />);
+    expect(await screen.findByText('Draft created')).toBeInTheDocument();
+
+    rerender(<OutcomeSurveyEditor campaignId="campaign-2" />);
+    expect(await screen.findByText('Second survey')).toBeInTheDocument();
+    expect(await screen.findByText('Second campaign prompt?')).toBeInTheDocument();
+    expect(screen.queryByText('Draft created')).not.toBeInTheDocument();
+
+    // Resolving the stale campaign-1 request must not overwrite campaign-2.
+    resolveOldResults(RESULTS);
+    await waitFor(() => {
+      expect(screen.getByText('Second campaign prompt?')).toBeInTheDocument();
+      expect(screen.queryByText(/3 answered · 0 skipped of 3/)).not.toBeInTheDocument();
+    });
+  });
+
+  it('keeps newer edits intact and marked unsaved when an earlier draft save completes (#1434)', async () => {
+    let resolveSave;
+    const delayedSave = new Promise((resolve) => {
+      resolveSave = resolve;
+    });
+
+    api.getOutcomeSurvey.mockResolvedValue({
+      survey: { ...DRAFT, version: 1 },
+      response_count: 0,
+      my_response: null,
+    });
+    api.updateOutcomeSurvey.mockReturnValue(delayedSave);
+
+    renderWithProviders(<OutcomeSurveyEditor campaignId="campaign-1" />);
+    const promptInput = await screen.findByLabelText('Question');
+    expect(screen.getByText('Server version 1')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+
+    // Edit while the save request is still pending.
+    await userEvent.clear(promptInput);
+    await userEvent.type(promptInput, 'Newer edited question');
+
+    resolveSave({
+      ...DRAFT,
+      version: 2,
+      questions: [
+        { id: 'delivery', prompt: 'Did the work arrive?', type: 'rating', required: true },
+      ],
+    });
+
+    expect(await screen.findByText('Server version 2')).toBeInTheDocument();
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+    expect(
+      screen.getByText('Earlier draft saved. Newer edits are still unsaved.')
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Question')).toHaveValue('Newer edited question');
+  });
 });

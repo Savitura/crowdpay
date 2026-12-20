@@ -95,24 +95,56 @@ export default function OutcomeSurveyEditor({ campaignId }) {
   const [title, setTitle] = useState('');
   const [intro, setIntro] = useState('');
   const [questions, setQuestions] = useState([]);
+  const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [actionError, setActionError] = useState('');
   const [busyAction, setBusyAction] = useState('');
   const [notice, setNotice] = useState('');
   const [results, setResults] = useState(null);
+  const [resultsLoading, setResultsLoading] = useState(false);
+  const [resultsError, setResultsError] = useState('');
   const [events, setEvents] = useState([]);
+  const [eventsLoading, setEventsLoading] = useState(false);
+  const [eventsLoaded, setEventsLoaded] = useState(false);
+  const [eventsError, setEventsError] = useState('');
+
+  const campaignIdRef = useRef(campaignId);
+  campaignIdRef.current = campaignId;
+  const editRevisionRef = useRef(0);
+  const resultsReqIdRef = useRef(0);
+  const eventsReqIdRef = useRef(0);
 
   const hydrate = useCallback((data) => {
     setSurvey(data?.survey || null);
     setTitle(data?.survey?.title || '');
     setIntro(data?.survey?.intro || '');
     setQuestions(toEditorQuestions(data?.survey?.questions));
+    setDirty(false);
   }, []);
 
   const load = useCallback(() => {
     let active = true;
+    resultsReqIdRef.current += 1;
+    eventsReqIdRef.current += 1;
+    editRevisionRef.current = 0;
+
     setLoading(true);
     setLoadError('');
+    setSurvey(null);
+    setTitle('');
+    setIntro('');
+    setQuestions([]);
+    setDirty(false);
+    setActionError('');
+    setNotice('');
+    setResults(null);
+    setResultsLoading(false);
+    setResultsError('');
+    setEvents([]);
+    setEventsLoading(false);
+    setEventsLoaded(false);
+    setEventsError('');
+
     api
       .getOutcomeSurvey(campaignId)
       .then((data) => {
@@ -126,48 +158,92 @@ export default function OutcomeSurveyEditor({ campaignId }) {
       });
     return () => {
       active = false;
+      resultsReqIdRef.current += 1;
+      eventsReqIdRef.current += 1;
     };
   }, [campaignId, hydrate]);
 
   useEffect(load, [load]);
 
-  const loadResults = useCallback(async () => {
-    setActionError('');
+  const loadResultsData = useCallback(async () => {
+    const reqId = ++resultsReqIdRef.current;
+    const reqCampaignId = campaignId;
+    setResultsLoading(true);
+    setResultsError('');
     try {
-      const [aggregates, trail] = await Promise.all([
-        api.getOutcomeSurveyResults(campaignId),
-        api.getOutcomeSurveyEvents(campaignId),
-      ]);
+      const aggregates = await api.getOutcomeSurveyResults(reqCampaignId);
+      if (reqId !== resultsReqIdRef.current || campaignIdRef.current !== reqCampaignId) return;
       setResults(aggregates);
-      setEvents(trail.events || []);
     } catch (err) {
-      setActionError(err.message || tRef.current('outcomeSurvey.actionError'));
+      if (reqId !== resultsReqIdRef.current || campaignIdRef.current !== reqCampaignId) return;
+      setResultsError(err.message || tRef.current('outcomeSurvey.resultsLoadError'));
+    } finally {
+      if (reqId === resultsReqIdRef.current && campaignIdRef.current === reqCampaignId) {
+        setResultsLoading(false);
+      }
     }
   }, [campaignId]);
 
+  const loadEventsData = useCallback(async () => {
+    const reqId = ++eventsReqIdRef.current;
+    const reqCampaignId = campaignId;
+    setEventsLoading(true);
+    setEventsError('');
+    try {
+      const trail = await api.getOutcomeSurveyEvents(reqCampaignId);
+      if (reqId !== eventsReqIdRef.current || campaignIdRef.current !== reqCampaignId) return;
+      setEvents(trail?.events || []);
+      setEventsLoaded(true);
+    } catch (err) {
+      if (reqId !== eventsReqIdRef.current || campaignIdRef.current !== reqCampaignId) return;
+      setEventsError(err.message || tRef.current('outcomeSurvey.historyLoadError'));
+    } finally {
+      if (reqId === eventsReqIdRef.current && campaignIdRef.current === reqCampaignId) {
+        setEventsLoading(false);
+      }
+    }
+  }, [campaignId]);
+
+  const loadResults = useCallback(() => {
+    loadResultsData();
+    loadEventsData();
+  }, [loadResultsData, loadEventsData]);
+
   useEffect(() => {
-    if (survey && survey.status !== 'draft') loadResults();
-  }, [survey, loadResults]);
+    if (survey && survey.status !== 'draft' && survey.campaign_id === campaignId) {
+      loadResults();
+    } else if (survey && survey.status !== 'draft' && !survey.campaign_id) {
+      loadResults();
+    }
+  }, [survey, campaignId, loadResults]);
+
+  const markEdited = () => {
+    editRevisionRef.current += 1;
+    setDirty(true);
+    setNotice('');
+  };
 
   const updateQuestion = (index, patch) => {
     setQuestions((prev) => prev.map((q, i) => (i === index ? { ...q, ...patch } : q)));
-    setNotice('');
+    markEdited();
   };
 
   const removeQuestion = (index) => {
     setQuestions((prev) => prev.filter((_q, i) => i !== index));
-    setNotice('');
+    markEdited();
   };
 
   const addQuestion = () => {
     setQuestions((prev) => (prev.length >= MAX_QUESTIONS ? prev : [...prev, emptyQuestion()]));
-    setNotice('');
+    markEdited();
   };
 
   async function saveDraft() {
     setSaving(true);
     setActionError('');
     setNotice('');
+    const reqCampaignId = campaignId;
+    const revisionAtSaveStart = editRevisionRef.current;
     const payload = {
       title,
       intro: intro || null,
@@ -184,14 +260,25 @@ export default function OutcomeSurveyEditor({ campaignId }) {
     };
     try {
       const saved = survey
-        ? await api.updateOutcomeSurvey(campaignId, payload)
-        : await api.createOutcomeSurvey(campaignId, payload);
-      hydrate({ survey: saved });
-      setNotice(t('outcomeSurvey.saved'));
+        ? await api.updateOutcomeSurvey(reqCampaignId, payload)
+        : await api.createOutcomeSurvey(reqCampaignId, payload);
+      if (campaignIdRef.current !== reqCampaignId) return;
+
+      if (editRevisionRef.current === revisionAtSaveStart) {
+        hydrate({ survey: saved });
+        setNotice(t('outcomeSurvey.saved'));
+      } else {
+        setSurvey(saved);
+        setDirty(true);
+        setNotice(t('outcomeSurvey.savedWithPendingEdits'));
+      }
     } catch (err) {
+      if (campaignIdRef.current !== reqCampaignId) return;
       setActionError(err.message || t('outcomeSurvey.actionError'));
     } finally {
-      setSaving(false);
+      if (campaignIdRef.current === reqCampaignId) {
+        setSaving(false);
+      }
     }
   }
 
@@ -267,6 +354,30 @@ export default function OutcomeSurveyEditor({ campaignId }) {
             {t('outcomeSurvey.manageSubtitle')}
           </p>
 
+          {(survey?.version !== undefined && survey?.version !== null) || dirty ? (
+            <div
+              style={{
+                display: 'flex',
+                gap: '0.75rem',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                fontSize: '0.8rem',
+                marginBottom: '0.75rem',
+              }}
+            >
+              {survey?.version !== undefined && survey?.version !== null && (
+                <span style={{ color: 'var(--color-text-hint)' }}>
+                  {t('outcomeSurvey.versionLabel', { version: survey.version })}
+                </span>
+              )}
+              {dirty && (
+                <span role="status" style={{ color: 'var(--color-status-warning, #b45309)' }}>
+                  {t('outcomeSurvey.unsavedChanges')}
+                </span>
+              )}
+            </div>
+          ) : null}
+
           <label htmlFor="outcome-survey-title" style={{ fontWeight: 600, display: 'block' }}>
             {t('outcomeSurvey.fieldTitle')}
           </label>
@@ -275,7 +386,10 @@ export default function OutcomeSurveyEditor({ campaignId }) {
             type="text"
             maxLength={200}
             value={title}
-            onChange={(event) => setTitle(event.target.value)}
+            onChange={(event) => {
+              setTitle(event.target.value);
+              markEdited();
+            }}
             style={{ width: '100%', marginTop: '0.25rem' }}
           />
 
@@ -290,7 +404,10 @@ export default function OutcomeSurveyEditor({ campaignId }) {
             rows={3}
             maxLength={2000}
             value={intro}
-            onChange={(event) => setIntro(event.target.value)}
+            onChange={(event) => {
+              setIntro(event.target.value);
+              markEdited();
+            }}
             style={{ width: '100%', marginTop: '0.25rem' }}
           />
 
@@ -469,7 +586,23 @@ export default function OutcomeSurveyEditor({ campaignId }) {
           {notice && <p role="status">{notice}</p>}
 
           <h3 style={{ fontSize: '1rem', marginTop: '1rem' }}>{t('outcomeSurvey.results')}</h3>
-          {results ? (
+          {resultsError ? (
+            <div
+              style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}
+            >
+              <p role="alert" style={{ color: 'var(--color-status-error)', margin: 0 }}>
+                {resultsError}
+              </p>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={loadResultsData}
+                disabled={resultsLoading}
+              >
+                {t('outcomeSurvey.retry')}
+              </button>
+            </div>
+          ) : results ? (
             <ResultsBlock results={results.results} responseCount={results.response_count} />
           ) : (
             <p role="status" style={{ color: 'var(--color-text-hint)' }}>
@@ -478,7 +611,27 @@ export default function OutcomeSurveyEditor({ campaignId }) {
           )}
 
           <h3 style={{ fontSize: '1rem', marginTop: '1.25rem' }}>{t('outcomeSurvey.history')}</h3>
-          {events.length === 0 ? (
+          {eventsError ? (
+            <div
+              style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}
+            >
+              <p role="alert" style={{ color: 'var(--color-status-error)', margin: 0 }}>
+                {eventsError}
+              </p>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={loadEventsData}
+                disabled={eventsLoading}
+              >
+                {t('outcomeSurvey.retry')}
+              </button>
+            </div>
+          ) : eventsLoading && !eventsLoaded ? (
+            <p role="status" style={{ color: 'var(--color-text-hint)' }}>
+              {t('outcomeSurvey.loading')}
+            </p>
+          ) : events.length === 0 ? (
             <p style={{ color: 'var(--color-text-hint)' }}>{t('outcomeSurvey.noHistory')}</p>
           ) : (
             <ol style={{ paddingLeft: '1.1rem' }}>
