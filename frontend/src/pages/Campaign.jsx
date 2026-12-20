@@ -780,7 +780,7 @@ export default function Campaign() {
 
       {campaign.wallet_mode === 'contract' && (
         <div style={{ ...styles.card, marginBottom: '1rem' }}>
-          <TreasuryTransparencyPanel campaignId={campaign.id} assetType={campaign.asset_type} />
+          <TreasuryTransparencyPanel campaignId={campaign.id} assetType={campaign.asset_type} explorerBase={import.meta.env.VITE_STELLAR_EXPLORER_URL || (import.meta.env.VITE_STELLAR_NETWORK === 'PUBLIC' ? 'https://stellar.expert/explorer/public' : 'https://stellar.expert/explorer/testnet')} />
         </div>
       )}
 
