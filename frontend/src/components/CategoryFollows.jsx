@@ -40,8 +40,8 @@ export function useCategoryFollows() {
     setError('');
     try {
       const [all, mine] = await Promise.all([
-        api.getCategories().catch(() => null),
-        userId ? api.getCategoryFollows().catch(() => []) : Promise.resolve([]),
+        api.getCategories(),
+        userId ? api.getCategoryFollows() : Promise.resolve([]),
       ]);
       const list =
         Array.isArray(all) && all.length
