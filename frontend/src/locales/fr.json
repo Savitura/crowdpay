@@ -351,6 +351,11 @@
   },
   "campaign": {
     "backHome": "Retour à l'accueil",
+    "cloneCampaign": "Dupliquer la campagne",
+    "cloning": "Duplication…",
+    "cloneFailed": "Impossible de dupliquer cette campagne.",
+    "cloneFailedFallback": "Échec de la récupération des données de duplication de la campagne.",
+    "retryClone": "Réessayer la duplication",
     "createdBanner": "La campagne est en ligne.",
     "createdBannerBody": "Partagez le lien - les contributeurs peuvent financer en XLM ou en USDC lorsque des chemins de conversion sont disponibles.",
     "coverUploadFailed": "Échec du téléversement de l'image de couverture :",
@@ -735,6 +740,16 @@
     "submitPool": "Submit Pool",
     "cancelPool": "Cancel Pool"
   },
+  "notFound": {
+    "heading": "Page introuvable",
+    "description": "La page que vous recherchez n'existe pas ou a été déplacée.",
+    "suggestionsTitle": "Vous cherchez peut-être :",
+    "home": "Accueil",
+    "createCampaign": "Créer une campagne",
+    "dashboard": "Tableau de bord",
+    "goBack": "← Retour",
+    "backHome": "Retour à l'accueil"
+  },
   "readingList": {
     "searchLabel": "Rechercher dans les campagnes enregistrées",
     "statusLabel": "Statut de la campagne",
@@ -747,7 +762,8 @@
     "statusInProgress": "In Progress",
     "statusCompleted": "Completed",
     "empty": "Your reading list is empty.",
-    "noMatches": "No campaigns match your search.",
+    "noMatches": "Aucune campagne enregistrée ne correspond à vos filtres.",
+    "matchCount": "Affichage de {{count}} sur {{total}} campagnes enregistrées",
     "browseCampaigns": "Browse campaigns to save them",
     "loadError": "Impossible de charger la liste de lecture.",
     "retry": "Réessayer",

@@ -60,6 +60,12 @@ export default function ReadingList() {
     const matchFilter = filter === 'all' || c.status === filter;
     return matchSearch && matchFilter;
   });
+  const filtersActive = search !== '' || filter !== 'all';
+
+  const clearFilters = () => {
+    setSearch('');
+    setFilter('all');
+  };
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-8">
@@ -109,6 +115,12 @@ export default function ReadingList() {
         </select>
       </div>
 
+      {!loading && !loadError && campaigns.length > 0 && filtersActive && (
+        <p className="text-sm text-gray-500 mb-4" role="status" aria-live="polite">
+          {t('readingList.matchCount', { count: filtered.length, total: campaigns.length })}
+        </p>
+      )}
+
       {loading ? (
         <div className="text-center py-12 text-gray-400">{t('common.loading')}</div>
       ) : loadError ? (
@@ -125,9 +137,21 @@ export default function ReadingList() {
             {t('readingList.retry')}
           </button>
         </div>
+      ) : filtered.length === 0 && campaigns.length > 0 ? (
+        <div className="text-center py-12 text-gray-400">
+          {t('readingList.noMatches')}
+          <br />
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="text-indigo-600 hover:text-indigo-800 text-sm font-medium mt-2 inline-block"
+          >
+            {t('common.clearFilters')}
+          </button>
+        </div>
       ) : filtered.length === 0 ? (
         <div className="text-center py-12 text-gray-400">
-          {search ? t('readingList.noMatches') : t('readingList.empty')}
+          {t('readingList.empty')}
           <br />
           <Link
             to="/discover"

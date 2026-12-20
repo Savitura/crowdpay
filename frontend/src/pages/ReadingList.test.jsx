@@ -498,4 +498,47 @@ describe('ReadingList', () => {
     expect(screen.queryByText('Community Garden')).not.toBeInTheDocument();
     expect(screen.queryByText('Education Program')).not.toBeInTheDocument();
   });
+
+  it('shows the filtered match count against the total saved count', async () => {
+    api.getFavorites.mockResolvedValue({ data: mockCampaigns });
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <ReadingList />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Solar Energy Project');
+    expect(screen.queryByText(/Showing \d+ of \d+ saved campaigns/)).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText(/campaign status/i), 'active');
+
+    expect(screen.getByText('Showing 1 of 3 saved campaigns')).toBeInTheDocument();
+    expect(screen.getByText(/3\s*campaigns/i)).toBeInTheDocument();
+  });
+
+  it('offers a clear-filters action when no saved campaigns match', async () => {
+    api.getFavorites.mockResolvedValue({ data: mockCampaigns });
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <ReadingList />
+      </MemoryRouter>
+    );
+
+    await screen.findByText('Solar Energy Project');
+    await user.selectOptions(screen.getByLabelText(/campaign status/i), 'in_progress');
+
+    expect(screen.getByText('Showing 0 of 3 saved campaigns')).toBeInTheDocument();
+    expect(screen.getByText('No campaigns match your filters.')).toBeInTheDocument();
+    expect(screen.queryByText(/reading list is empty/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+
+    expect(screen.getByLabelText(/campaign status/i)).toHaveValue('all');
+    expect(screen.getByPlaceholderText(/search/i)).toHaveValue('');
+    expect(screen.getByText('Solar Energy Project')).toBeInTheDocument();
+    expect(screen.getByText('Education Program')).toBeInTheDocument();
+    expect(screen.queryByText(/Showing \d+ of \d+ saved campaigns/)).not.toBeInTheDocument();
+  });
 });

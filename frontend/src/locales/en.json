@@ -337,6 +337,11 @@
   },
   "campaign": {
     "backHome": "Back home",
+    "cloneCampaign": "Clone campaign",
+    "cloning": "Cloning…",
+    "cloneFailed": "Could not clone this campaign.",
+    "cloneFailedFallback": "Failed to fetch campaign clone data.",
+    "retryClone": "Try cloning again",
     "createdBanner": "Campaign is live.",
     "createdBannerBody": "Share the link - contributors can fund in XLM or USDC when conversion paths are available.",
     "coverUploadFailed": "Cover image upload failed:",
@@ -716,6 +721,16 @@
     "charactersLeft": "characters left",
     "sent": "Thank-you message sent!"
   },
+  "notFound": {
+    "heading": "Page not found",
+    "description": "The page you're looking for doesn't exist or has been moved.",
+    "suggestionsTitle": "You might be looking for:",
+    "home": "Home",
+    "createCampaign": "Create a campaign",
+    "dashboard": "Dashboard",
+    "goBack": "← Go back",
+    "backHome": "Back to home"
+  },
   "readingList": {
     "title": "Reading List",
     "campaign": "campaign",
@@ -728,7 +743,8 @@
     "statusInProgress": "In Progress",
     "statusCompleted": "Completed",
     "empty": "Your reading list is empty.",
-    "noMatches": "No campaigns match your search.",
+    "noMatches": "No campaigns match your filters.",
+    "matchCount": "Showing {{count}} of {{total}} saved campaigns",
     "browseCampaigns": "Browse campaigns to save them",
     "loadError": "Failed to load reading list.",
     "retry": "Try again",

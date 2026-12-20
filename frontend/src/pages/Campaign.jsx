@@ -219,6 +219,8 @@ export default function Campaign() {
   const [refundBusy, setRefundBusy] = useState(false);
   const [refundError, setRefundError] = useState('');
   const [refundSuccess, setRefundSuccess] = useState('');
+  const [cloneBusy, setCloneBusy] = useState(false);
+  const [cloneError, setCloneError] = useState('');
 
   const currentUserId = user?.id || user?.userId;
   const isOwner = Boolean(
@@ -420,11 +422,15 @@ export default function Campaign() {
   }
 
   async function handleClone() {
+    setCloneBusy(true);
+    setCloneError('');
     try {
       const data = await api.getCloneData(id);
       navigate('/campaigns/new', { state: { prefill: data } });
     } catch (err) {
-      window.alert(err.message || 'Failed to fetch campaign clone data');
+      setCloneError(err.message || t('campaign.cloneFailedFallback'));
+    } finally {
+      setCloneBusy(false);
     }
   }
 
@@ -899,14 +905,46 @@ export default function Campaign() {
           </div>
         )}
 
+        {user && cloneError && (
+          <div
+            className="alert alert--error"
+            role="alert"
+            style={{ marginTop: '0.75rem', display: 'grid', gap: '0.5rem' }}
+          >
+            <strong>{t('campaign.cloneFailed')}</strong>
+            <span style={{ fontSize: '0.85rem' }}>{cloneError}</span>
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ fontSize: '0.85rem' }}
+                onClick={handleClone}
+                disabled={cloneBusy}
+              >
+                {t('campaign.retryClone')}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ fontSize: '0.85rem' }}
+                onClick={() => setCloneError('')}
+              >
+                {t('common.dismiss')}
+              </button>
+            </div>
+          </div>
+        )}
+
         {user && (
           <button
             type="button"
             className="btn-secondary"
             style={{ ...styles.cta, marginTop: '0.75rem' }}
             onClick={handleClone}
+            disabled={cloneBusy}
+            aria-busy={cloneBusy}
           >
-            Clone campaign
+            {cloneBusy ? t('campaign.cloning') : t('campaign.cloneCampaign')}
           </button>
         )}
       </div>
