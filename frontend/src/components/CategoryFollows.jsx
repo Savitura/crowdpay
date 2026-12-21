@@ -39,7 +39,16 @@ export function useCategoryFollows() {
     setLoading(true);
     setError('');
     try {
-      const all = await api.getCategories();
+      const promises = [api.getCategories()];
+      if (userId) {
+        promises.push(api.getCategoryFollows());
+      }
+      const results = await Promise.allSettled(promises);
+      const categoriesResult = results[0];
+      if (categoriesResult.status === 'rejected') {
+        throw categoriesResult.reason;
+      }
+      const all = categoriesResult.value;
       const list =
         Array.isArray(all) && all.length
           ? all
@@ -47,11 +56,11 @@ export function useCategoryFollows() {
       setCategories(list);
 
       let mine = [];
-      if (userId) {
-        try {
-          mine = await api.getCategoryFollows();
-        } catch (personalErr) {
-          setError(personalErr.message || 'Personal read outage');
+      if (userId && results[1]) {
+        if (results[1].status === 'fulfilled') {
+          mine = results[1].value;
+        } else {
+          setError(results[1].reason?.message || 'Personal read outage');
         }
       }
 
