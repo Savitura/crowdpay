@@ -27,6 +27,15 @@ const EDITABLE_DRAFT_FIELDS = Object.freeze([
   'show_backer_amounts',
 ]);
 
+const AMOUNT_DRAFT_FIELDS = new Set([
+  'target_amount',
+  'min_contribution',
+  'max_contribution',
+  'max_per_user',
+]);
+
+const DECIMAL_RE = /^([+-]?)(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/;
+
 const VALID_REASONS = Object.freeze(['autosave', 'manual', 'restore']);
 
 const DRAFT_COLUMNS = EDITABLE_DRAFT_FIELDS.join(', ');
@@ -41,16 +50,55 @@ function pickDraftSnapshot(source = {}) {
   return snapshot;
 }
 
-function normalizeValue(value) {
+function normalizeDecimal(value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value === 'boolean' || typeof value === 'symbol') return String(value);
+
+  const raw = String(value).trim();
+  if (raw === '') return raw;
+
+  const match = DECIMAL_RE.exec(raw);
+  if (!match) return raw;
+
+  const sign = match[1] === '-' ? '-' : '';
+  const intPart = match[2] || '0';
+  const fracPart = match[3] !== undefined ? match[3] : match[4] || '';
+  const exponent = match[5] ? parseInt(match[5], 10) : 0;
+
+  let digits = `${intPart}${fracPart}`;
+  let decimalIndex = intPart.length + exponent;
+
+  const firstNonZero = digits.search(/[1-9]/);
+  if (firstNonZero === -1) return '0';
+
+  digits = digits.slice(firstNonZero);
+  decimalIndex -= firstNonZero;
+
+  if (decimalIndex <= 0) {
+    const padded = `0.${'0'.repeat(-decimalIndex)}${digits}`.replace(/0+$/, '');
+    return `${sign}${padded}`;
+  }
+
+  if (decimalIndex >= digits.length) {
+    return `${sign}${digits}${'0'.repeat(decimalIndex - digits.length)}`;
+  }
+
+  const normalizedInt = digits.slice(0, decimalIndex);
+  const normalizedFrac = digits.slice(decimalIndex).replace(/0+$/, '');
+  return normalizedFrac ? `${sign}${normalizedInt}.${normalizedFrac}` : `${sign}${normalizedInt}`;
+}
+
+function normalizeValue(value, field) {
   if (value === undefined || value === null) return null;
   if (value instanceof Date) return value.toISOString();
+  if (AMOUNT_DRAFT_FIELDS.has(field)) return normalizeDecimal(value);
   return String(value);
 }
 
 function hasMaterialChange(current = {}, next = {}) {
   return EDITABLE_DRAFT_FIELDS.some(field => {
     if (!Object.prototype.hasOwnProperty.call(next, field)) return false;
-    return normalizeValue(current[field]) !== normalizeValue(next[field]);
+    return normalizeValue(current[field], field) !== normalizeValue(next[field], field);
   });
 }
 

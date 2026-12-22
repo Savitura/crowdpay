@@ -15,6 +15,7 @@ export default function FollowedCampaigns() {
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
   const loadRequest = useRef(0);
+  const preferenceRequests = useRef(new Map());
 
   function loadCampaigns() {
     const request = ++loadRequest.current;
@@ -43,6 +44,10 @@ export default function FollowedCampaigns() {
   }, []);
 
   async function togglePreference(campaignId, key, value) {
+    const requestKey = JSON.stringify([campaignId, key]);
+    const requestId = (preferenceRequests.current.get(requestKey) || 0) + 1;
+    preferenceRequests.current.set(requestKey, requestId);
+
     setCampaigns((prev) =>
       prev.map((campaign) =>
         campaign.id === campaignId ? { ...campaign, [key]: value } : campaign
@@ -51,6 +56,7 @@ export default function FollowedCampaigns() {
     try {
       await api.updateCampaignFollow(campaignId, { [key]: value });
     } catch (err) {
+      if (preferenceRequests.current.get(requestKey) !== requestId) return;
       setCampaigns((prev) =>
         prev.map((campaign) =>
           campaign.id === campaignId ? { ...campaign, [key]: !value } : campaign
