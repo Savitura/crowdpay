@@ -1,5 +1,40 @@
 const db = require('../config/database');
 
+/**
+ * Build chronological daily contribution trend buckets using UTC calendar day
+ * boundaries (`00:00:00.000Z` inclusive to next day `00:00:00.000Z` exclusive)
+ * for both bucket membership and `YYYY-MM-DD` labels, avoiding local timezone
+ * drift and DST duplicate/skipped day issues.
+ *
+ * @param {Array<{ amount: number|string, created_at: string|Date }>} txRows
+ * @param {number} days
+ * @param {number} [nowMs=Date.now()]
+ * @returns {Array<{ date: string, amount: number }>}
+ */
+function buildDailyTrend(txRows, days, nowMs = Date.now()) {
+  const nowDate = new Date(nowMs);
+  const year = nowDate.getUTCFullYear();
+  const month = nowDate.getUTCMonth();
+  const day = nowDate.getUTCDate();
+
+  const trend = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const dayStartMs = Date.UTC(year, month, day - i);
+    const dayEndMs = Date.UTC(year, month, day - i + 1);
+    const amt = txRows
+      .filter(t => {
+        const ts = new Date(t.created_at).getTime();
+        return ts >= dayStartMs && ts < dayEndMs;
+      })
+      .reduce((sum, t) => sum + Number(t.amount), 0);
+    trend.push({
+      date: new Date(dayStartMs).toISOString().slice(0, 10),
+      amount: amt,
+    });
+  }
+  return trend;
+}
+
 async function getCampaignVelocity(campaignId) {
   const { rows: campaignRows } = await db.query(
     `SELECT c.id, c.category, c.target_amount, c.raised_amount, c.deadline,
@@ -61,39 +96,8 @@ async function getCampaignVelocity(campaignId) {
   const threshold = Number(campaign.velocity_alert_threshold || 0);
   const isBelowAlertThreshold = threshold > 0 && hourly < threshold;
 
-  const trend7d = [];
-  for (let i = 6; i >= 0; i--) {
-    const dayStart = new Date(now - i * 24 * 3600 * 1000);
-    dayStart.setHours(0, 0, 0, 0);
-    const dayEnd = new Date(dayStart.getTime() + 24 * 3600 * 1000);
-    const amt = txRows
-      .filter(t => {
-        const d = new Date(t.created_at);
-        return d >= dayStart && d < dayEnd;
-      })
-      .reduce((sum, t) => sum + Number(t.amount), 0);
-    trend7d.push({
-      date: dayStart.toISOString().split('T')[0],
-      amount: amt,
-    });
-  }
-
-  const trend30d = [];
-  for (let i = 29; i >= 0; i--) {
-    const dayStart = new Date(now - i * 24 * 3600 * 1000);
-    dayStart.setHours(0, 0, 0, 0);
-    const dayEnd = new Date(dayStart.getTime() + 24 * 3600 * 1000);
-    const amt = txRows
-      .filter(t => {
-        const d = new Date(t.created_at);
-        return d >= dayStart && d < dayEnd;
-      })
-      .reduce((sum, t) => sum + Number(t.amount), 0);
-    trend30d.push({
-      date: dayStart.toISOString().split('T')[0],
-      amount: amt,
-    });
-  }
+  const trend7d = buildDailyTrend(txRows, 7, now);
+  const trend30d = buildDailyTrend(txRows, 30, now);
 
   return {
     velocity: {
@@ -127,6 +131,7 @@ async function updateCampaignVelocityAlertThreshold(campaignId, threshold) {
 }
 
 module.exports = {
+  buildDailyTrend,
   getCampaignVelocity,
   updateCampaignVelocityAlertThreshold,
 };

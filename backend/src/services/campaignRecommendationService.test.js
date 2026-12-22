@@ -65,13 +65,10 @@ test('upsertRecommendationsForUser assigns category-match reason with score 0.35
       }
       if (sql.includes('contributions') && sql.includes('DISTINCT')) return { rows: [] };
       if (sql.includes('campaign_followers')) {
-        return { rows: [{ campaign_id: 'other-campaign' }] };
+        return { rows: [{ campaign_id: 'other-campaign', category: 'tech' }] };
       }
       if (sql.includes('similar')) return { rows: [] };
       if (sql.includes('campaign_recommendation_dismissals')) return { rows: [] };
-      if (sql.includes('c.category') && params && params[0] === 'tech') {
-        return { rows: [{ id: 'campaign-1' }] };
-      }
       if (sql.includes('INSERT INTO campaign_recommendations')) {
         insertedData = params;
         return { rowCount: 1 };
@@ -146,16 +143,14 @@ test('upsertRecommendationsForUser assigns asset-fit reason for USDC campaigns',
       }
       // User contributed campaigns
       if (sql.includes('SELECT DISTINCT ctr.campaign_id')) return { rows: [] };
-      // User followed campaigns - return one to enable category matching
-      if (sql.includes('FROM campaign_followers') && sql.includes('WHERE user_id')) {
-        return { rows: [{ campaign_id: 'other-campaign' }] };
+      // User followed campaigns - return one in 'tech' category
+      if (sql.includes('FROM campaign_followers') && sql.includes('WHERE')) {
+        return { rows: [{ campaign_id: 'other-campaign', category: 'tech' }] };
       }
       // Similar users
       if (sql.includes('SELECT DISTINCT u.id AS user_id')) return { rows: [] };
       // Dismissed campaigns
       if (sql.includes('campaign_recommendation_dismissals')) return { rows: [] };
-      // Category match check - return a match so we get above 0.3 threshold
-      if (sql.includes('c.category = $1')) return { rows: [{ id: 'campaign-1' }] };
       // INSERT recommendations
       if (sql.includes('INSERT INTO campaign_recommendations')) return { rowCount: 1 };
       return { rows: [] };
@@ -204,8 +199,9 @@ test('upsertRecommendationsForUser inserts recommendations with correct format',
           rows: [{ campaign_id: 'campaign-1', category: 'tech', asset_type: 'USDC' }],
         };
       }
-      if (sql.includes('campaign_followers')) return { rows: [{ campaign_id: 'other' }] };
-      if (sql.includes('c.category')) return { rows: [{ id: 'campaign-1' }] };
+      if (sql.includes('campaign_followers')) {
+        return { rows: [{ campaign_id: 'other', category: 'tech' }] };
+      }
       if (sql.includes('similar')) return { rows: [] };
       if (sql.includes('campaign_recommendation_dismissals')) return { rows: [] };
       if (sql.includes('INSERT INTO campaign_recommendations')) {
@@ -376,4 +372,60 @@ test('getRecommendedCampaigns returns empty array on error', async () => {
 
   const result = await service.getRecommendedCampaigns('user-1');
   assert.deepEqual(result, []);
+});
+
+test('upsertRecommendationsForUser only assigns category-match to followed categories and excludes followed/backed campaigns', async () => {
+  const service = buildService({
+    queryImpl: async sql => {
+      if (sql.includes('SELECT id FROM users')) return { rows: [{ id: 'user-1' }] };
+      if (sql.includes('DELETE FROM campaign_recommendations')) return { rowCount: 0 };
+      if (sql.includes('FROM campaigns c') && sql.includes('c.deleted_at IS NULL') && !sql.includes('JOIN')) {
+        return {
+          rows: [
+            { campaign_id: 'followed-campaign', category: 'health', asset_type: 'USDC' },
+            { campaign_id: 'backed-campaign', category: 'health', asset_type: 'USDC' },
+            { campaign_id: 'matching-campaign', category: 'health', asset_type: 'USDC' },
+            { campaign_id: 'unrelated-campaign', category: 'sports', asset_type: 'USDC' },
+          ],
+        };
+      }
+      if (sql.includes('SELECT DISTINCT ctr.campaign_id')) {
+        return { rows: [{ campaign_id: 'backed-campaign' }] };
+      }
+      if (sql.includes('FROM campaign_followers')) {
+        return { rows: [{ campaign_id: 'followed-campaign', category: 'health' }] };
+      }
+      if (sql.includes('SELECT DISTINCT u.id AS user_id')) return { rows: [] };
+      if (sql.includes('campaign_recommendation_dismissals')) return { rows: [] };
+      if (sql.includes('INSERT INTO campaign_recommendations')) return { rowCount: 1 };
+      return { rows: [] };
+    },
+  });
+
+  const result = await service.upsertRecommendationsForUser('user-1');
+  assert.equal(result.length, 1);
+  assert.equal(result[0].campaignId, 'matching-campaign');
+  assert.ok(result[0].reasons.includes('category-match'));
+  assert.ok(!result.some(r => r.campaignId === 'unrelated-campaign'));
+  assert.ok(!result.some(r => r.campaignId === 'followed-campaign'));
+  assert.ok(!result.some(r => r.campaignId === 'backed-campaign'));
+});
+
+test('fallback recommendations exclude already-followed campaigns', async () => {
+  let fallbackQuery;
+  const service = buildService({
+    queryImpl: async sql => {
+      if (sql.includes('FROM users WHERE id')) return { rows: [{ id: 'user-1' }] };
+      if (sql.includes('FROM campaign_recommendations cr')) return { rows: [] };
+      if (sql.includes('FROM campaigns c') && sql.includes('c.id NOT IN')) {
+        fallbackQuery = sql;
+        return { rows: [] };
+      }
+      return { rows: [], rowCount: 0 };
+    },
+  });
+
+  await service.getRecommendedCampaigns('user-1');
+  assert.ok(fallbackQuery);
+  assert.ok(fallbackQuery.includes('FROM campaign_followers'));
 });

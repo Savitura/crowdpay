@@ -8,13 +8,25 @@ const { getExchangeRates, convertToNaira } = require('../services/exchangeRateSe
 /**
  * GET /api/rates
  * Returns approximate exchange rates (defaults to target=NGN).
+ * Supported targets: NGN. Unsupported targets return HTTP 400 with code UNSUPPORTED_CURRENCY.
  */
 router.get(
   '/',
   asyncHandler(async (req, res) => {
-    const target = req.query.target || 'NGN';
-    const ratesData = await getExchangeRates(target);
-    return res.json(ratesData);
+    const target = req.query.target ?? 'NGN';
+    try {
+      const ratesData = await getExchangeRates(target);
+      return res.json(ratesData);
+    } catch (err) {
+      if (err.code === 'UNSUPPORTED_CURRENCY') {
+        return res.status(400).json({
+          error: err.message,
+          code: err.code,
+          supported_targets: err.supported_targets,
+        });
+      }
+      throw err;
+    }
   })
 );
 

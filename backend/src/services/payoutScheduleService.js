@@ -59,7 +59,7 @@ function runColumnList(alias = '') {
 
 function calculateNextRunTime(fromDate, cadence, _timezone = 'UTC') {
   const current = dayjs(fromDate);
-  switch (cadence) {
+  switch (String(cadence || '').toLowerCase()) {
     case 'daily':
       return current.add(1, 'day').toDate();
     case 'weekly':
@@ -68,6 +68,10 @@ function calculateNextRunTime(fromDate, cadence, _timezone = 'UTC') {
       return current.add(2, 'weeks').toDate();
     case 'monthly':
       return current.add(1, 'month').toDate();
+    case 'quarterly':
+      return current.add(3, 'months').toDate();
+    case 'yearly':
+      return current.add(1, 'year').toDate();
     default:
       return current.add(1, 'month').toDate();
   }

@@ -2,10 +2,12 @@
 
 const db = require('../config/database');
 const { TtlCache } = require('../utils/TtlCache');
+const { calculateNextRunTime } = require('./payoutScheduleService');
 
 const forecastCache = new TtlCache(5 * 60_000); // 5 minutes
 
 const CADENCE_MONTHS = {
+  daily: 1 / 30.4375,
   weekly: 1 / 4.345,
   biweekly: 2 / 4.345,
   monthly: 1,
@@ -13,10 +15,58 @@ const CADENCE_MONTHS = {
   yearly: 12,
 };
 
+const MAX_OCCURRENCES_PER_SCHEDULE = 10_000;
+
 function normalizeCadence(cadence) {
   if (!cadence) return null;
   const key = String(cadence).toLowerCase();
   return CADENCE_MONTHS[key] ?? null;
+}
+
+function projectScheduleOccurrences(schedule, horizonStart, horizonEnd) {
+  if (!schedule.next_run_at) return [];
+  let cursor = new Date(schedule.next_run_at);
+  if (Number.isNaN(cursor.getTime())) return [];
+
+  const cadence = String(schedule.cadence).toLowerCase();
+  const timezone = schedule.timezone || 'UTC';
+  const endDate = schedule.end_date ? new Date(schedule.end_date) : null;
+  const hasValidEndDate = endDate !== null && !Number.isNaN(endDate.getTime());
+  const maxRemaining =
+    schedule.max_occurrences !== null && schedule.max_occurrences !== undefined
+      ? Math.max(0, Number(schedule.max_occurrences) - Number(schedule.occurrences_count || 0))
+      : Infinity;
+
+  if (maxRemaining <= 0) return [];
+
+  // Advance overdue occurrences to the first projected run inside the horizon window.
+  let guard = 0;
+  while (cursor < horizonStart && guard < MAX_OCCURRENCES_PER_SCHEDULE) {
+    const next = calculateNextRunTime(cursor, cadence, timezone);
+    if (next <= cursor) break;
+    cursor = next;
+    guard += 1;
+  }
+
+  const occurrences = [];
+  while (
+    cursor < horizonEnd &&
+    occurrences.length < maxRemaining &&
+    occurrences.length < MAX_OCCURRENCES_PER_SCHEDULE
+  ) {
+    if (hasValidEndDate && cursor > endDate) break;
+    occurrences.push({
+      schedule_id: schedule.schedule_id,
+      amount: schedule.next_amount,
+      scheduled_at: cursor.toISOString(),
+      date: cursor,
+    });
+    const next = calculateNextRunTime(cursor, cadence, timezone);
+    if (next <= cursor) break;
+    cursor = next;
+  }
+
+  return occurrences;
 }
 
 async function getReserveBreakdown(campaignId) {
@@ -43,7 +93,8 @@ async function getReserveBreakdown(campaignId) {
       [campaignId]
     ),
     db.query(
-      `SELECT id, amount, percentage, asset_type, cadence, next_run_at, status
+      `SELECT id, amount, percentage, asset_type, cadence, next_run_at, status,
+              end_date, max_occurrences, occurrences_count, timezone
          FROM recurring_payout_schedules
         WHERE campaign_id = $1 AND status = 'active'
         ORDER BY next_run_at ASC`,
@@ -79,6 +130,10 @@ async function getReserveBreakdown(campaignId) {
       schedule_id: s.id,
       cadence: s.cadence,
       next_run_at: s.next_run_at,
+      end_date: s.end_date ?? null,
+      max_occurrences: s.max_occurrences ?? null,
+      occurrences_count: s.occurrences_count ?? 0,
+      timezone: s.timezone || 'UTC',
       next_amount: Number(nextAmount.toFixed(7)),
     };
   });
@@ -115,9 +170,9 @@ async function getReserveBreakdown(campaignId) {
   };
 }
 
-async function getPayoutForecast(campaignId, { horizonMonths = 6 } = {}) {
+async function getPayoutForecast(campaignId, { horizonMonths = 6, now = null } = {}) {
   const cacheKey = `forecast:${campaignId}:${horizonMonths}`;
-  return forecastCache.wrap(cacheKey, async () => {
+  const compute = async () => {
     const breakdown = await getReserveBreakdown(campaignId);
     if (!breakdown) return null;
 
@@ -125,33 +180,46 @@ async function getPayoutForecast(campaignId, { horizonMonths = 6 } = {}) {
       .map(s => ({ ...s, months: normalizeCadence(s.cadence) }))
       .filter(s => s.months !== null && s.next_amount > 0);
 
+    const anchor = now ? new Date(now) : new Date();
+    const startYear = anchor.getUTCFullYear();
+    const startMonth = anchor.getUTCMonth();
+
+    const horizonStart = new Date(Date.UTC(startYear, startMonth, 1, 0, 0, 0, 0));
+    const horizonEnd = new Date(Date.UTC(startYear, startMonth + horizonMonths, 1, 0, 0, 0, 0));
+
+    const buckets = Array.from({ length: horizonMonths }, () => []);
+    for (const s of schedules) {
+      const occurrences = projectScheduleOccurrences(s, horizonStart, horizonEnd);
+      for (const occ of occurrences) {
+        const bucketIdx =
+          (occ.date.getUTCFullYear() - startYear) * 12 + (occ.date.getUTCMonth() - startMonth);
+        if (bucketIdx >= 0 && bucketIdx < horizonMonths) {
+          buckets[bucketIdx].push(occ);
+        }
+      }
+    }
+
     let balance = breakdown.balance;
     const months = [];
 
     for (let i = 0; i < horizonMonths; i++) {
-      const monthStart = new Date();
-      monthStart.setUTCMonth(monthStart.getUTCMonth() + i, 1);
-      monthStart.setUTCHours(0, 0, 0, 0);
-
-      const monthEnd = new Date(monthStart);
-      monthEnd.setUTCMonth(monthEnd.getUTCMonth() + 1);
+      const monthStart = new Date(Date.UTC(startYear, startMonth + i, 1, 0, 0, 0, 0));
+      const monthOccurrences = buckets[i].sort((a, b) => a.date - b.date);
 
       let scheduledThisMonth = 0;
       const payouts = [];
 
-      for (const s of schedules) {
-        const everyNMonths = Math.max(1, Math.round(1 / s.months));
-        if (i % everyNMonths !== 0) continue;
-
-        let amount = s.next_amount;
+      for (const occ of monthOccurrences) {
+        let amount = occ.amount;
         if (amount > balance) amount = balance;
         if (amount <= 0) continue;
 
         scheduledThisMonth += amount;
         balance -= amount;
         payouts.push({
-          schedule_id: s.schedule_id,
+          schedule_id: occ.schedule_id,
           amount: Number(amount.toFixed(7)),
+          scheduled_at: occ.scheduled_at,
         });
       }
 
@@ -178,7 +246,10 @@ async function getPayoutForecast(campaignId, { horizonMonths = 6 } = {}) {
       constraints: breakdown.constraints,
       generated_at: new Date().toISOString(),
     };
-  });
+  };
+
+  if (now) return compute();
+  return forecastCache.wrap(cacheKey, compute);
 }
 
 module.exports = {

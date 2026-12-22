@@ -33,10 +33,16 @@ async function upsertRecommendationsForUser(userId) {
   const contributedIds = new Set(contributedRows.map(row => row.campaign_id));
 
   const { rows: followedRows } = await db.query(
-    `SELECT campaign_id FROM campaign_followers WHERE user_id = $1`,
+    `SELECT cf.campaign_id, c.category
+     FROM campaign_followers cf
+     JOIN campaigns c ON c.id = cf.campaign_id
+     WHERE cf.user_id = $1`,
     [userId]
   );
   const followedIds = new Set(followedRows.map(row => row.campaign_id));
+  const followedCategories = new Set(
+    followedRows.map(row => row.category).filter(category => Boolean(category))
+  );
 
   const { rows: similarUserRows } = await db.query(
     `SELECT DISTINCT u.id AS user_id
@@ -69,17 +75,9 @@ async function upsertRecommendationsForUser(userId) {
     let score = 0;
     const reasons = [];
 
-    if (followedIds.size) {
-      const { rows: sameCategoryRows } = await db.query(
-        `SELECT 1 FROM campaigns c
-         WHERE c.id = $2
-           AND c.category = $1`,
-        [campaign.category, campaign.campaign_id]
-      );
-      if (sameCategoryRows.length) {
-        score += 0.35;
-        reasons.push('category-match');
-      }
+    if (campaign.category && followedCategories.has(campaign.category)) {
+      score += 0.35;
+      reasons.push('category-match');
     }
 
     if (similarUserIds.length) {
@@ -205,6 +203,9 @@ async function getRecommendedCampaigns(userId, options = {}) {
          AND c.is_flagged_duplicate = FALSE
          AND c.id NOT IN (
            SELECT campaign_id FROM contributions ctr JOIN users u2 ON u2.wallet_public_key = ctr.sender_public_key WHERE u2.id = $1
+         )
+         AND c.id NOT IN (
+           SELECT campaign_id FROM campaign_followers WHERE user_id = $1
          )
          AND c.id NOT IN (
            SELECT campaign_id FROM campaign_recommendation_dismissals WHERE user_id = $1
