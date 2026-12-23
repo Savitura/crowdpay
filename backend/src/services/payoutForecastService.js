@@ -23,7 +23,7 @@ function normalizeCadence(cadence) {
   return CADENCE_MONTHS[key] ?? null;
 }
 
-function projectScheduleOccurrences(schedule, horizonStart, horizonEnd) {
+function projectScheduleOccurrences(schedule, horizonEnd) {
   if (!schedule.next_run_at) return [];
   let cursor = new Date(schedule.next_run_at);
   if (Number.isNaN(cursor.getTime())) return [];
@@ -39,15 +39,8 @@ function projectScheduleOccurrences(schedule, horizonStart, horizonEnd) {
 
   if (maxRemaining <= 0) return [];
 
-  // Advance overdue occurrences to the first projected run inside the horizon window.
-  let guard = 0;
-  while (cursor < horizonStart && guard < MAX_OCCURRENCES_PER_SCHEDULE) {
-    const next = calculateNextRunTime(cursor, cadence, timezone);
-    if (next <= cursor) break;
-    cursor = next;
-    guard += 1;
-  }
-
+  // Active overdue runs remain due until the scheduler successfully advances
+  // them. Keep each due occurrence and charge it against the remaining cap.
   const occurrences = [];
   while (
     cursor < horizonEnd &&
@@ -184,15 +177,18 @@ async function getPayoutForecast(campaignId, { horizonMonths = 6, now = null } =
     const startYear = anchor.getUTCFullYear();
     const startMonth = anchor.getUTCMonth();
 
-    const horizonStart = new Date(Date.UTC(startYear, startMonth, 1, 0, 0, 0, 0));
     const horizonEnd = new Date(Date.UTC(startYear, startMonth + horizonMonths, 1, 0, 0, 0, 0));
 
     const buckets = Array.from({ length: horizonMonths }, () => []);
     for (const s of schedules) {
-      const occurrences = projectScheduleOccurrences(s, horizonStart, horizonEnd);
+      const occurrences = projectScheduleOccurrences(s, horizonEnd);
       for (const occ of occurrences) {
+        // Overdue obligations affect the first forecast month, even when
+        // their original scheduled date was in a previous month.
+        const projectedDate = occ.date < anchor ? anchor : occ.date;
         const bucketIdx =
-          (occ.date.getUTCFullYear() - startYear) * 12 + (occ.date.getUTCMonth() - startMonth);
+          (projectedDate.getUTCFullYear() - startYear) * 12 +
+          (projectedDate.getUTCMonth() - startMonth);
         if (bucketIdx >= 0 && bucketIdx < horizonMonths) {
           buckets[bucketIdx].push(occ);
         }
