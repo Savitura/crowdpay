@@ -111,6 +111,7 @@ export default function OutcomeSurveyEditor({ campaignId }) {
   const campaignIdRef = useRef(campaignId);
   campaignIdRef.current = campaignId;
   const editRevisionRef = useRef(0);
+  const actionGenerationRef = useRef(0);
   const resultsReqIdRef = useRef(0);
   const eventsReqIdRef = useRef(0);
 
@@ -127,6 +128,9 @@ export default function OutcomeSurveyEditor({ campaignId }) {
     resultsReqIdRef.current += 1;
     eventsReqIdRef.current += 1;
     editRevisionRef.current = 0;
+    actionGenerationRef.current += 1;
+    setSaving(false);
+    setBusyAction('');
 
     setLoading(true);
     setLoadError('');
@@ -158,6 +162,7 @@ export default function OutcomeSurveyEditor({ campaignId }) {
       });
     return () => {
       active = false;
+      actionGenerationRef.current += 1;
       resultsReqIdRef.current += 1;
       eventsReqIdRef.current += 1;
     };
@@ -243,6 +248,9 @@ export default function OutcomeSurveyEditor({ campaignId }) {
     setActionError('');
     setNotice('');
     const reqCampaignId = campaignId;
+    const actionGeneration = actionGenerationRef.current;
+    const isCurrent = () =>
+      actionGenerationRef.current === actionGeneration && campaignIdRef.current === reqCampaignId;
     const revisionAtSaveStart = editRevisionRef.current;
     const payload = {
       title,
@@ -262,7 +270,7 @@ export default function OutcomeSurveyEditor({ campaignId }) {
       const saved = survey
         ? await api.updateOutcomeSurvey(reqCampaignId, payload)
         : await api.createOutcomeSurvey(reqCampaignId, payload);
-      if (campaignIdRef.current !== reqCampaignId) return;
+      if (!isCurrent()) return;
 
       if (editRevisionRef.current === revisionAtSaveStart) {
         hydrate({ survey: saved });
@@ -273,10 +281,10 @@ export default function OutcomeSurveyEditor({ campaignId }) {
         setNotice(t('outcomeSurvey.savedWithPendingEdits'));
       }
     } catch (err) {
-      if (campaignIdRef.current !== reqCampaignId) return;
+      if (!isCurrent()) return;
       setActionError(err.message || t('outcomeSurvey.actionError'));
     } finally {
-      if (campaignIdRef.current === reqCampaignId) {
+      if (isCurrent()) {
         setSaving(false);
       }
     }
@@ -286,15 +294,19 @@ export default function OutcomeSurveyEditor({ campaignId }) {
     setBusyAction('open');
     setActionError('');
     setNotice('');
+    const actionGeneration = actionGenerationRef.current;
+    const isCurrent = () =>
+      actionGenerationRef.current === actionGeneration && campaignIdRef.current === campaignId;
     try {
       const result = await api.openOutcomeSurvey(campaignId, {});
+      if (!isCurrent()) return;
       setSurvey(result.survey);
       setNotice(t('outcomeSurvey.opened', { count: result.invited }));
       loadResults();
     } catch (err) {
-      setActionError(err.message || t('outcomeSurvey.actionError'));
+      if (isCurrent()) setActionError(err.message || t('outcomeSurvey.actionError'));
     } finally {
-      setBusyAction('');
+      if (isCurrent()) setBusyAction('');
     }
   }
 
@@ -302,15 +314,19 @@ export default function OutcomeSurveyEditor({ campaignId }) {
     setBusyAction('close');
     setActionError('');
     setNotice('');
+    const actionGeneration = actionGenerationRef.current;
+    const isCurrent = () =>
+      actionGenerationRef.current === actionGeneration && campaignIdRef.current === campaignId;
     try {
       const result = await api.closeOutcomeSurvey(campaignId);
+      if (!isCurrent()) return;
       setSurvey(result.survey);
       setNotice(t('outcomeSurvey.closedNotice'));
       loadResults();
     } catch (err) {
-      setActionError(err.message || t('outcomeSurvey.actionError'));
+      if (isCurrent()) setActionError(err.message || t('outcomeSurvey.actionError'));
     } finally {
-      setBusyAction('');
+      if (isCurrent()) setBusyAction('');
     }
   }
 
