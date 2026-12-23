@@ -77,11 +77,12 @@ describe('ApiKeysPanel', () => {
     fireEvent.click(createBtn);
 
     const nameInput = screen.getByRole('textbox');
-    fireEvent.change(nameInput, { target: { value: 'Production Key' } });
+    fireEvent.change(nameInput, { target: { value: '  Production Key  ' } });
 
     fireEvent.click(screen.getByRole('button', { name: 'Generate key' }));
 
     await waitFor(() => {
+      expect(api.createApiKey).toHaveBeenCalledTimes(1);
       expect(api.createApiKey).toHaveBeenCalledWith({ name: 'Production Key' });
     });
 

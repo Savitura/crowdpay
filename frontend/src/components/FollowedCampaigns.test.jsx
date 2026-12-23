@@ -294,4 +294,163 @@ describe('FollowedCampaigns Component', () => {
       expect(screen.getByText('Could not save preference')).toBeInTheDocument();
     });
   });
+
+  it('ignores an earlier rejected write after a newer preference choice on the same row and field', async () => {
+    const deferred = () => {
+      let resolve;
+      let reject;
+      const promise = new Promise((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    };
+
+    const requests = [deferred(), deferred(), deferred()];
+    let callIndex = 0;
+
+    api.getFollowedCampaigns.mockResolvedValue([
+      {
+        id: 'c1',
+        title: 'Solar Power for Schools',
+        status: 'active',
+        raised_amount: 1000,
+        target_amount: 5000,
+        asset_type: 'USDC',
+        notify_updates: true,
+        notify_milestones: false,
+        notify_funding: true,
+      },
+    ]);
+    api.updateCampaignFollow.mockImplementation(() => requests[callIndex++].promise);
+
+    render(
+      <MemoryRouter>
+        <FollowedCampaigns />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Solar Power for Schools')).toBeInTheDocument();
+    });
+
+    const updatesCheckbox = screen.getByLabelText('Campaign updates');
+    expect(updatesCheckbox).toBeChecked();
+
+    // 1. Toggle off (stays pending)
+    fireEvent.click(updatesCheckbox);
+    expect(updatesCheckbox).not.toBeChecked();
+
+    // 2. Toggle back on and succeed
+    fireEvent.click(updatesCheckbox);
+    expect(updatesCheckbox).toBeChecked();
+    requests[1].resolve({ success: true });
+    await waitFor(() => {
+      expect(updatesCheckbox).toBeChecked();
+    });
+
+    // 3. Toggle off again and succeed
+    fireEvent.click(updatesCheckbox);
+    expect(updatesCheckbox).not.toBeChecked();
+    requests[2].resolve({ success: true });
+    await waitFor(() => {
+      expect(updatesCheckbox).not.toBeChecked();
+    });
+
+    // 4. Earlier request #1 rejects late; must not flip checkbox back to true
+    requests[0].reject(new Error('Stale preference error'));
+    await Promise.resolve();
+    await waitFor(() => {
+      expect(updatesCheckbox).not.toBeChecked();
+    });
+    expect(screen.queryByText('Stale preference error')).not.toBeInTheDocument();
+  });
+
+  it('tracks independent fields and rows separately without serializing them together', async () => {
+    const deferred = () => {
+      let resolve;
+      let reject;
+      const promise = new Promise((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    };
+
+    const byKey = new Map();
+    api.getFollowedCampaigns.mockResolvedValue([
+      {
+        id: 'c1',
+        title: 'Solar Power for Schools',
+        status: 'active',
+        raised_amount: 1000,
+        target_amount: 5000,
+        asset_type: 'USDC',
+        notify_updates: true,
+        notify_milestones: false,
+        notify_funding: false,
+      },
+      {
+        id: 'c2',
+        title: 'Clean Water Wells',
+        status: 'active',
+        raised_amount: 2000,
+        target_amount: 4000,
+        asset_type: 'USDC',
+        notify_updates: true,
+        notify_milestones: false,
+        notify_funding: false,
+      },
+    ]);
+    api.updateCampaignFollow.mockImplementation((campaignId, payload) => {
+      const field = Object.keys(payload)[0];
+      const req = deferred();
+      byKey.set(`${campaignId}:${field}`, req);
+      return req.promise;
+    });
+
+    render(
+      <MemoryRouter>
+        <FollowedCampaigns />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Solar Power for Schools')).toBeInTheDocument();
+    });
+
+    const row1 = screen.getByText('Solar Power for Schools').closest('article');
+    const row2 = screen.getByText('Clean Water Wells').closest('article');
+
+    const row1Updates = row1.querySelectorAll('input[type="checkbox"]')[0];
+    const row1Milestones = row1.querySelectorAll('input[type="checkbox"]')[1];
+    const row2Updates = row2.querySelectorAll('input[type="checkbox"]')[0];
+
+    // Fire three writes concurrently across two fields and two rows
+    fireEvent.click(row1Updates); // c1 notify_updates -> false
+    fireEvent.click(row1Milestones); // c1 notify_milestones -> true
+    fireEvent.click(row2Updates); // c2 notify_updates -> false
+
+    expect(api.updateCampaignFollow).toHaveBeenCalledTimes(3);
+    expect(byKey.size).toBe(3);
+
+    // Reject only c1:notify_updates; the other field and row stay unchanged
+    byKey.get('c1:notify_updates').reject(new Error('Row 1 updates failed'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Row 1 updates failed')).toBeInTheDocument();
+    });
+    expect(row1Updates).toBeChecked();
+    expect(row1Milestones).toBeChecked();
+    expect(row2Updates).not.toBeChecked();
+
+    // Resolve the remaining independent requests
+    byKey.get('c1:notify_milestones').resolve({ success: true });
+    byKey.get('c2:notify_updates').resolve({ success: true });
+
+    await waitFor(() => {
+      expect(row1Milestones).toBeChecked();
+      expect(row2Updates).not.toBeChecked();
+    });
+  });
 });

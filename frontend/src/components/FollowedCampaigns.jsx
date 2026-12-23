@@ -15,6 +15,7 @@ export default function FollowedCampaigns() {
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
   const loadRequest = useRef(0);
+  const preferenceRequests = useRef(new Map());
 
   function loadCampaigns() {
     const request = ++loadRequest.current;
@@ -43,21 +44,42 @@ export default function FollowedCampaigns() {
   }, []);
 
   async function togglePreference(campaignId, key, value) {
+    const requestKey = JSON.stringify([campaignId, key]);
+    let entry = preferenceRequests.current.get(requestKey);
+    if (!entry) {
+      entry = { latest: 0, confirmed: !value, tail: null };
+      preferenceRequests.current.set(requestKey, entry);
+    }
+    const requestId = ++entry.latest;
+
     setCampaigns((prev) =>
       prev.map((campaign) =>
         campaign.id === campaignId ? { ...campaign, [key]: value } : campaign
       )
     );
-    try {
-      await api.updateCampaignFollow(campaignId, { [key]: value });
-    } catch (err) {
-      setCampaigns((prev) =>
-        prev.map((campaign) =>
-          campaign.id === campaignId ? { ...campaign, [key]: !value } : campaign
-        )
-      );
-      setError(err.message || 'Could not save notification preference');
-    }
+
+    const write = async () => {
+      try {
+        await api.updateCampaignFollow(campaignId, { [key]: value });
+        entry.confirmed = value;
+      } catch (err) {
+        if (entry.latest !== requestId) return;
+        const confirmed = entry.confirmed;
+        setCampaigns((prev) =>
+          prev.map((campaign) =>
+            campaign.id === campaignId ? { ...campaign, [key]: confirmed } : campaign
+          )
+        );
+        setError(err.message || 'Could not save notification preference');
+      }
+    };
+
+    // Requests for the same preference reach the server in user-choice order;
+    // unrelated rows or fields remain independent.
+    const pending = entry.tail ? entry.tail.then(write) : write();
+    entry.tail = pending;
+    await pending;
+    if (entry.latest === requestId) preferenceRequests.current.delete(requestKey);
   }
 
   async function unfollow(campaignId) {

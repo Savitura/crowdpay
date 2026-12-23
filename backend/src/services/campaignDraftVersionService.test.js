@@ -73,6 +73,78 @@ test('hasMaterialChange ignores absent and non-editable fields', () => {
   assert.equal(service.hasMaterialChange(currentCampaign, { show_backer_amounts: false }), true);
 });
 
+test('hasMaterialChange treats equivalent decimal amounts as unchanged', () => {
+  const campaign = {
+    ...currentCampaign,
+    target_amount: '100.0000000',
+    min_contribution: '0.5000000',
+    max_contribution: null,
+  };
+
+  assert.equal(service.hasMaterialChange(campaign, { target_amount: '100' }), false);
+  assert.equal(service.hasMaterialChange(campaign, { target_amount: 100 }), false);
+  assert.equal(service.hasMaterialChange(campaign, { target_amount: '100.00' }), false);
+  assert.equal(service.hasMaterialChange(campaign, { target_amount: '1e2' }), false);
+  assert.equal(service.hasMaterialChange(campaign, { min_contribution: '.5' }), false);
+  assert.equal(service.hasMaterialChange(campaign, { min_contribution: '0.50' }), false);
+});
+
+test('hasMaterialChange detects small real and high-precision amount differences', () => {
+  const campaign = {
+    ...currentCampaign,
+    target_amount: '100.0000000',
+  };
+
+  assert.equal(service.hasMaterialChange(campaign, { target_amount: '100.0000001' }), true);
+  assert.equal(
+    service.hasMaterialChange(
+      { ...currentCampaign, target_amount: '100.00000000000000000000' },
+      { target_amount: '100.00000000000000000001' }
+    ),
+    true
+  );
+  assert.equal(
+    service.hasMaterialChange(
+      { ...currentCampaign, target_amount: '9007199254740992' },
+      { target_amount: '9007199254740993' }
+    ),
+    true
+  );
+});
+
+test('hasMaterialChange distinguishes null from explicit zero', () => {
+  const campaign = {
+    ...currentCampaign,
+    target_amount: null,
+    min_contribution: '0.0000000',
+  };
+
+  assert.equal(service.hasMaterialChange(campaign, { target_amount: 0 }), true);
+  assert.equal(service.hasMaterialChange(campaign, { target_amount: '0' }), true);
+  assert.equal(service.hasMaterialChange(campaign, { target_amount: '0.0000000' }), true);
+  assert.equal(service.hasMaterialChange(campaign, { min_contribution: null }), true);
+  assert.equal(service.hasMaterialChange(campaign, { min_contribution: 0 }), false);
+  assert.equal(service.hasMaterialChange(campaign, { min_contribution: '0' }), false);
+});
+
+test('saveDraft does not snapshot an equivalent decimal target_amount', async () => {
+  const runner = makeRunner({
+    campaign: { ...currentCampaign, target_amount: '100.0000000' },
+  });
+
+  const result = await service.saveDraft({
+    campaignId: 'c1',
+    actorId: 'u1',
+    fields: { target_amount: '100' },
+    expectedVersion: 3,
+    runner,
+  });
+
+  assert.equal(result.materialChange, false);
+  assert.equal(result.draftVersion, 4);
+  assert.equal(runner.inserts.length, 0);
+});
+
 test('assertNoConflict throws a 409 carrying the current version', () => {
   assert.doesNotThrow(() => service.assertNoConflict({ currentVersion: 4, expectedVersion: 4 }));
   assert.doesNotThrow(() => service.assertNoConflict({ currentVersion: 4, expectedVersion: undefined }));
