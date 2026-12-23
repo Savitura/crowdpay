@@ -5,6 +5,35 @@ const assert = require('node:assert/strict');
 const request = require('supertest');
 const express = require('express');
 const ratesRouter = require('./rates');
+const { _clearCache } = require('../services/exchangeRateService');
+
+const originalFetch = global.fetch;
+
+function stubFetch() {
+  const calls = [];
+  global.fetch = async url => {
+    calls.push(url);
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        'usd-coin': { ngn: 1600 },
+        stellar: { ngn: 160 },
+      }),
+    };
+  };
+  return calls;
+}
+
+test.beforeEach(() => {
+  _clearCache();
+  stubFetch();
+});
+
+test.afterEach(() => {
+  _clearCache();
+  global.fetch = originalFetch;
+});
 
 function createApp() {
   const app = express();
@@ -24,6 +53,26 @@ test('GET /api/rates returns NGN exchange rates with approximate: true', async (
   assert.ok(response.body.rates.USDC > 0);
   assert.ok(typeof response.body.rates.XLM === 'number');
   assert.ok(response.body.rates.XLM > 0);
+});
+
+test('GET /api/rates normalizes lowercase ngn target', async () => {
+  const app = createApp();
+  const response = await request(app).get('/api/rates?target=ngn');
+
+  assert.equal(response.status, 200);
+  assert.equal(response.body.target, 'NGN');
+  assert.equal(response.body.rates.USDC, 1600);
+});
+
+test('GET /api/rates rejects unsupported target currency without calling providers', async () => {
+  const calls = stubFetch();
+  const app = createApp();
+  const response = await request(app).get('/api/rates?target=EUR');
+
+  assert.equal(response.status, 400);
+  assert.equal(response.body.code, 'UNSUPPORTED_CURRENCY');
+  assert.deepEqual(response.body.supported_targets, ['NGN']);
+  assert.equal(calls.length, 0);
 });
 
 test('GET /api/rates/ngn returns NGN exchange rates', async () => {

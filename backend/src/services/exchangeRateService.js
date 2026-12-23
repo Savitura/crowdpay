@@ -10,8 +10,25 @@ const DEFAULT_FALLBACK_RATES = {
   XLM: parseFloat(process.env.DEFAULT_XLM_NGN_RATE || '160'),
 };
 
+const SUPPORTED_TARGETS = Object.freeze(['NGN']);
+
 const DEFAULT_TTL_MS = 10 * 60 * 1000; // 10 minutes cache TTL
 const cache = new TtlCache(DEFAULT_TTL_MS);
+
+function normalizeTarget(target) {
+  const raw = target === undefined || target === null ? 'NGN' : String(target).trim();
+  const norm = (raw || 'NGN').toUpperCase();
+  if (!SUPPORTED_TARGETS.includes(norm)) {
+    const err = new Error(
+      `Unsupported target currency "${norm}". Supported targets: ${SUPPORTED_TARGETS.join(', ')}.`
+    );
+    err.code = 'UNSUPPORTED_CURRENCY';
+    err.statusCode = 400;
+    err.supported_targets = [...SUPPORTED_TARGETS];
+    throw err;
+  }
+  return norm;
+}
 
 /**
  * Fetch live exchange rates targeting NGN from free public sources.
@@ -111,13 +128,14 @@ async function fetchLiveRates() {
 }
 
 /**
- * Get exchange rates against NGN, using the cached rates when valid.
+ * Get exchange rates against a supported target currency (currently NGN only),
+ * using the cached rates when valid.
  *
- * @param {string} target Target currency code (defaults to 'NGN')
- * @returns {Promise<{target: string, rates: {USDC: number, USD: number, XLM: number}, approximate: boolean, source: string, timestamp: number}>}
+ * @param {string} [target='NGN'] Target currency code (supported: NGN)
+ * @returns {Promise<{base: string, target: string, rates: {USDC: number, USD: number, XLM: number}, approximate: boolean, source: string, timestamp: number}>}
  */
 async function getExchangeRates(target = 'NGN') {
-  const normTarget = String(target || 'NGN').toUpperCase();
+  const normTarget = normalizeTarget(target);
   const cacheKey = `rates:${normTarget}`;
 
   const cached = cache.get(cacheKey);
@@ -202,5 +220,6 @@ module.exports = {
   getExchangeRates,
   convertToNaira,
   DEFAULT_FALLBACK_RATES,
+  SUPPORTED_TARGETS,
   _clearCache,
 };

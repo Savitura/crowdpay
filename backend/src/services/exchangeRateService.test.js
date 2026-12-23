@@ -255,4 +255,36 @@ describe('exchangeRateService', () => {
     await assert.rejects(() => convertToNaira(NaN, 'USDC'), /Invalid amount/);
     await assert.rejects(() => convertToNaira(Infinity, 'USDC'), /Invalid amount/);
   });
+
+  it('normalizes whitespace and case for supported NGN target', async () => {
+    stubFetch(() =>
+      jsonResponse({
+        'usd-coin': { ngn: 1610 },
+        stellar: { ngn: 161 },
+      })
+    );
+
+    const result = await getExchangeRates('  nGn  ');
+    assert.equal(result.target, 'NGN');
+    assert.equal(result.rates.USDC, 1610);
+  });
+
+  it('rejects unsupported target currencies without calling external providers', async () => {
+    const calls = stubFetch(() => {
+      throw new Error('fetch should not be called for unsupported target');
+    });
+
+    await assert.rejects(
+      () => getExchangeRates('EUR'),
+      err => {
+        assert.equal(err.code, 'UNSUPPORTED_CURRENCY');
+        assert.equal(err.statusCode, 400);
+        assert.deepEqual(err.supported_targets, ['NGN']);
+        assert.match(err.message, /EUR/);
+        assert.match(err.message, /NGN/);
+        return true;
+      }
+    );
+    assert.equal(calls.length, 0);
+  });
 });
