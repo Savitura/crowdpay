@@ -238,10 +238,38 @@ test('compareToBudgets fails when error rate exceeds budget', () => {
   assert.equal(rows.find(r => r.metric === 'error_rate').status, 'FAIL');
 });
 
-test('compareToBudgets treats a missing error metric as zero errors', () => {
+test('compareToBudgets fails with a named error when the error metric is missing', () => {
   const summary = makeSummary(400, 1000);
   delete summary.metrics.checkout_errors;
-  assert.deepEqual(compareToBudgets(makeConfig(), makeBaseline(), summary).failures, []);
+  const { failures, rows } = compareToBudgets(makeConfig(), makeBaseline(), summary);
+  assert.deepEqual(failures, [
+    'Checkout: K6 summary is missing a finite checkout_errors error rate',
+  ]);
+  assert.deepEqual(rows, []);
+});
+
+test('compareToBudgets fails when the error rate is not finite', () => {
+  for (const rate of [null, 'NaN', Number.NaN, Number.POSITIVE_INFINITY]) {
+    const summary = makeSummary(400, 1000);
+    summary.metrics.checkout_errors = { values: { rate } };
+    assert.deepEqual(
+      compareToBudgets(makeConfig(), makeBaseline(), summary).failures,
+      ['Checkout: K6 summary is missing a finite checkout_errors error rate'],
+      `rate ${String(rate)} should fail`
+    );
+  }
+});
+
+test('compareToBudgets accepts a reported finite zero error rate', () => {
+  const { failures, rows } = compareToBudgets(
+    makeConfig(),
+    makeBaseline(),
+    makeSummary(400, 1000, 0)
+  );
+  assert.deepEqual(failures, []);
+  const row = rows.find(r => r.metric === 'error_rate');
+  assert.equal(row.actual, '0.00%');
+  assert.equal(row.status, 'OK');
 });
 
 test('compareToBudgets fails when the K6 latency metric is absent', () => {
@@ -367,6 +395,32 @@ test('CLI --summary exits 1 on a regression and 0 within budget', () => {
   assert.match(bad.stderr, /\[perf-budget\] FAILED/);
   assert.match(bad.stderr, /Checkout p95_ms: 900 ms exceeds budget 800 ms/);
   assert.match(bad.stdout, /FAIL/);
+});
+
+test('CLI --summary error-rate fixtures: missing fails, zero passes, over budget fails', () => {
+  const dir = tmpDir();
+  const configPath = path.join(dir, 'config.json');
+  const baselinePath = path.join(dir, 'baseline.json');
+  fs.writeFileSync(configPath, JSON.stringify(makeConfig()));
+  fs.writeFileSync(baselinePath, JSON.stringify(makeBaseline()));
+  const fixture = name => path.join(__dirname, 'fixtures', name);
+  const run = name =>
+    runCli(['--summary', fixture(name), '--config', configPath, '--baseline', baselinePath]);
+
+  const missing = run('summary-missing-error-rate.json');
+  assert.equal(missing.code, 1);
+  assert.match(
+    missing.stderr,
+    /Checkout: K6 summary is missing a finite checkout_errors error rate/
+  );
+
+  const zero = run('summary-zero-error-rate.json');
+  assert.equal(zero.code, 0, zero.stderr);
+  assert.match(zero.stdout, /\[perf-budget\] OK/);
+
+  const high = run('summary-high-error-rate.json');
+  assert.equal(high.code, 1);
+  assert.match(high.stderr, /Checkout error_rate: 5\.00% exceeds budget 1\.00%/);
 });
 
 test('CLI reports an unreadable summary file', () => {

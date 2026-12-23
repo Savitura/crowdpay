@@ -638,7 +638,13 @@ async function sendCampaignFraudFlaggedEmail({ to, campaignId, ...params }) {
   });
 }
 
-async function sendCampaignDeadlineReminderEmail({ to, campaignId, hoursLeft, ...params }) {
+async function sendCampaignDeadlineReminderEmail({
+  to,
+  campaignId,
+  reminderWindow,
+  hoursLeft,
+  ...params
+}) {
   if (!to) return;
   if (await isUnsubscribed(to, 'campaign_update')) return;
   const unsubscribeUrl = buildUnsubscribeUrl({ email: to, category: 'campaign_update' });
@@ -648,7 +654,7 @@ async function sendCampaignDeadlineReminderEmail({ to, campaignId, hoursLeft, ..
     unsubscribeUrl,
   });
   await sendIdempotent({
-    dedupeKey: `campaign_deadline_reminder:${campaignId}:${hoursLeft}:${to}`,
+    dedupeKey: `campaign_deadline_reminder:${campaignId}:${reminderWindow ?? hoursLeft}:${to}`,
     to,
     subject,
     text,

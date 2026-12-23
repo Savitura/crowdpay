@@ -1,4 +1,4 @@
-const { describe, test } = require('node:test');
+const { describe, test, mock } = require('node:test');
 const assert = require('node:assert/strict');
 const proxyquire = require('proxyquire').noCallThru();
 
@@ -39,7 +39,7 @@ function loadService({ campaignsForWindow, backers, sendImpl } = {}) {
     },
     './emailService': {
       sendCampaignDeadlineReminderEmail: async payload => {
-        const dedupeKey = `campaign_deadline_reminder:${payload.campaignId}:${payload.hoursLeft}:${payload.to}`;
+        const dedupeKey = `campaign_deadline_reminder:${payload.campaignId}:${payload.reminderWindow}:${payload.to}`;
         if (sendImpl) return sendImpl(payload, dedupeKey);
         if (dedupeKeys.has(dedupeKey)) return;
         dedupeKeys.add(dedupeKey);
@@ -50,6 +50,8 @@ function loadService({ campaignsForWindow, backers, sendImpl } = {}) {
 
   return { service, campaignQueries, backerQueries, sent, errors, dedupeKeys };
 }
+
+const HOUR_MS = 60 * 60 * 1000;
 
 const campaign = {
   id: 'camp-1',
@@ -108,8 +110,87 @@ describe('deadline reminders', { concurrency: 1 }, () => {
     await service.sendDeadlineReminders();
 
     assert.equal(sent.length, 1);
-    assert.equal(sent[0].hoursLeft, 48);
+    assert.equal(sent[0].reminderWindow, 48);
     assert.equal(sent[0].to, 'ada@example.com');
+  });
+
+  describe('with a frozen clock', () => {
+    const frozenNow = Date.parse('2026-12-20T09:00:00.000Z');
+
+    function withFrozenClock(fn) {
+      return async () => {
+        mock.timers.enable({ apis: ['Date'], now: frozenNow });
+        try {
+          await fn();
+        } finally {
+          mock.timers.reset();
+        }
+      };
+    }
+
+    test(
+      'a delayed 48 hour job reports the hours actually left and keeps the 48 hour bucket',
+      withFrozenClock(async () => {
+        const deadline = new Date(frozenNow + 37.5 * HOUR_MS);
+        const { service, campaignQueries, sent } = loadService({
+          campaignsForWindow: hoursLeft => (hoursLeft === 48 ? [{ ...campaign, deadline }] : []),
+          backers: [backers[0]],
+        });
+
+        await service.sendDeadlineReminders();
+
+        assert.deepEqual(
+          campaignQueries.map(([max, min]) => [max.getTime(), min.getTime()]),
+          [
+            [frozenNow + 48 * HOUR_MS, frozenNow + 36 * HOUR_MS],
+            [frozenNow + 12 * HOUR_MS, frozenNow],
+          ]
+        );
+        assert.equal(sent.length, 1);
+        assert.equal(sent[0].hoursLeft, 37);
+        assert.equal(sent[0].reminderWindow, 48);
+        assert.equal(sent[0].dedupeKey, 'campaign_deadline_reminder:camp-1:48:ada@example.com');
+      })
+    );
+
+    test(
+      'a delayed 12 hour job reports the hours actually left and keeps the 12 hour bucket',
+      withFrozenClock(async () => {
+        const deadline = new Date(frozenNow + 3.25 * HOUR_MS);
+        const { service, sent } = loadService({
+          campaignsForWindow: hoursLeft => (hoursLeft === 12 ? [{ ...campaign, deadline }] : []),
+          backers: [backers[0]],
+        });
+
+        await service.sendDeadlineReminders();
+        await service.sendDeadlineReminders();
+
+        assert.equal(sent.length, 1);
+        assert.equal(sent[0].hoursLeft, 3);
+        assert.equal(sent[0].reminderWindow, 12);
+        assert.equal(sent[0].dedupeKey, 'campaign_deadline_reminder:camp-1:12:ada@example.com');
+      })
+    );
+
+    test(
+      'never reports less than one hour or more than the window',
+      withFrozenClock(async () => {
+        const { service, sent } = loadService({
+          campaignsForWindow: hoursLeft =>
+            hoursLeft === 12
+              ? [{ ...campaign, deadline: new Date(frozenNow + 20 * 60 * 1000) }]
+              : [{ ...campaign, id: 'camp-2', deadline: new Date(frozenNow + 48 * HOUR_MS) }],
+          backers: [backers[0]],
+        });
+
+        await service.sendDeadlineReminders();
+
+        const byWindow = Object.fromEntries(
+          sent.map(item => [item.reminderWindow, item.hoursLeft])
+        );
+        assert.deepEqual(byWindow, { 12: 1, 48: 48 });
+      })
+    );
   });
 
   test('keeps dispatching when one reminder send fails', async () => {

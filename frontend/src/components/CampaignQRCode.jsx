@@ -61,12 +61,19 @@ export default function CampaignQRCode({ url, size = 180 }) {
       >
         Download QR
       </button>
+      {url && (
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          style={{ fontSize: '0.8rem', color: '#7c3aed', textDecoration: 'underline' }}
+        >
+          Open campaign link
+        </a>
+      )}
       {failed && (
         <p role="status" style={{ fontSize: '0.8rem', textAlign: 'center' }}>
-          QR code unavailable. Open the campaign directly:{' '}
-          <a href={url} style={{ color: '#7c3aed', textDecoration: 'underline' }}>
-            Campaign link
-          </a>
+          QR code unavailable. Use the campaign link instead.
         </p>
       )}
     </div>

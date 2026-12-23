@@ -154,6 +154,12 @@ function compareToBudgets(config, baseline, summary) {
       );
       continue;
     }
+    if (!Number.isFinite(actual.error_rate)) {
+      failures.push(
+        `${label}: K6 summary is missing a finite ${value.k6.error_metric} error rate`,
+      );
+      continue;
+    }
 
     const checks = [
       [
@@ -174,7 +180,7 @@ function compareToBudgets(config, baseline, summary) {
         "error_rate",
         value.api.error_rate,
         baselineMetrics.error_rate,
-        Number.isFinite(actual.error_rate) ? actual.error_rate : 0,
+        actual.error_rate,
         formatPercent,
       ],
     ];

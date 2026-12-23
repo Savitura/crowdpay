@@ -95,6 +95,9 @@ jobs:
       - name: Unit test migration prefix check
         run: node --test scripts/check-migration-prefixes.test.js
 
+      - name: Unit test changed-file format check
+        run: node --test scripts/format-check.test.js
+
       - name: Enforce unique timestamped migration prefixes
         run: node scripts/check-migration-prefixes.js
 

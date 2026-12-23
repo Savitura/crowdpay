@@ -2,19 +2,27 @@ const db = require('../config/database');
 const logger = require('../config/logger');
 const { sendCampaignDeadlineReminderEmail } = require('./emailService');
 
+const HOUR_MS = 60 * 60 * 1000;
+
 function frontendBaseUrl() {
   return (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
 }
 
-async function processRemindersForHoursLeft(hoursLeft) {
-  // Look for campaigns that expire within the next `hoursLeft` hours
-  // Down to `hoursLeft - 12` hours, so we have a wide window to catch them if the worker was down.
-  // Deduplication in emailService ensures we don't double-send.
-  const maxTime = new Date(Date.now() + hoursLeft * 60 * 60 * 1000);
-  const minTime = new Date(Date.now() + (hoursLeft - 12) * 60 * 60 * 1000);
+function displayHoursLeft(deadline, now, reminderWindow) {
+  const remaining = Math.floor((new Date(deadline).getTime() - now) / HOUR_MS);
+  if (!Number.isFinite(remaining)) return reminderWindow;
+  return Math.min(reminderWindow, Math.max(1, remaining));
+}
+
+async function processRemindersForHoursLeft(reminderWindow, now) {
+  // Look for campaigns that expire within the next `reminderWindow` hours
+  // Down to `reminderWindow - 12` hours, so we have a wide window to catch them if the worker was down.
+  // Deduplication in emailService is keyed on the window, so we don't double-send.
+  const maxTime = new Date(now + reminderWindow * HOUR_MS);
+  const minTime = new Date(now + (reminderWindow - 12) * HOUR_MS);
 
   const { rows: campaigns } = await db.query(
-    `SELECT id, title, target_amount, raised_amount
+    `SELECT id, title, target_amount, raised_amount, deadline
      FROM campaigns
      WHERE status = 'active'
        AND raised_amount < target_amount
@@ -34,12 +42,14 @@ async function processRemindersForHoursLeft(hoursLeft) {
     );
 
     const campaignUrl = `${frontendBaseUrl()}/campaigns/${campaign.id}`;
+    const hoursLeft = displayHoursLeft(campaign.deadline, now, reminderWindow);
 
     for (const backer of backers) {
       try {
         await sendCampaignDeadlineReminderEmail({
           to: backer.email,
           campaignId: campaign.id,
+          reminderWindow,
           hoursLeft,
           contributorName: backer.name,
           campaignTitle: campaign.title,
@@ -60,8 +70,9 @@ async function processRemindersForHoursLeft(hoursLeft) {
 
 async function sendDeadlineReminders() {
   try {
-    await processRemindersForHoursLeft(48);
-    await processRemindersForHoursLeft(12);
+    const now = Date.now();
+    await processRemindersForHoursLeft(48, now);
+    await processRemindersForHoursLeft(12, now);
   } catch (err) {
     logger.error('Error in sendDeadlineReminders', { error: err.message });
   }

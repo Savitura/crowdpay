@@ -133,7 +133,60 @@ describe('CampaignQRCode', () => {
     render(<CampaignQRCode url={url} />);
 
     expect(await screen.findByRole('status')).toHaveTextContent('QR code unavailable');
-    expect(screen.getByRole('link', { name: 'Campaign link' })).toHaveAttribute('href', url);
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Open campaign link' })).toHaveAttribute('href', url);
     expect(screen.getByRole('button', { name: 'Download QR' })).toBeDisabled();
+  });
+
+  it('shows the campaign link beside a successfully rendered QR code', async () => {
+    const url = 'https://crowdpay.app/campaigns/rendered';
+    render(<CampaignQRCode url={url} />);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Download QR' })).toBeEnabled());
+    const link = screen.getByRole('link', { name: 'Open campaign link' });
+    expect(link).toHaveAttribute('href', url);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('keeps the campaign link when the canvas is unavailable', async () => {
+    const url = 'https://crowdpay.app/campaigns/no-canvas';
+    QRCode.toCanvas.mockImplementationOnce(() => {
+      throw new Error('Canvas is not supported');
+    });
+
+    render(<CampaignQRCode url={url} />);
+
+    expect(await screen.findByRole('status')).toHaveTextContent('QR code unavailable');
+    expect(screen.getByRole('link', { name: 'Open campaign link' })).toHaveAttribute('href', url);
+  });
+
+  it('reaches the campaign link by keyboard after the download button', async () => {
+    const user = userEvent.setup();
+    render(<CampaignQRCode url="https://crowdpay.app/campaigns/keyboard" />);
+    const downloadButton = screen.getByRole('button', { name: 'Download QR' });
+    await waitFor(() => expect(downloadButton).toBeEnabled());
+
+    await user.tab();
+    expect(downloadButton).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('link', { name: 'Open campaign link' })).toHaveFocus();
+  });
+
+  it('points the campaign link at a new campaign URL', async () => {
+    const url1 = 'https://crowdpay.app/campaigns/before';
+    const url2 = 'https://crowdpay.app/campaigns/after';
+    const { rerender } = render(<CampaignQRCode url={url1} />);
+    expect(screen.getByRole('link', { name: 'Open campaign link' })).toHaveAttribute('href', url1);
+
+    rerender(<CampaignQRCode url={url2} />);
+    expect(screen.getByRole('link', { name: 'Open campaign link' })).toHaveAttribute('href', url2);
+    await waitFor(() => expect(QRCode.toCanvas).toHaveBeenCalledTimes(2));
+  });
+
+  it('omits the campaign link when there is no URL', () => {
+    render(<CampaignQRCode url="" />);
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
   });
 });

@@ -1,0 +1,6 @@
+{
+  "metrics": {
+    "checkout_latency": { "values": { "p(95)": 410, "p(99)": 1000 } },
+    "checkout_errors": { "values": { "rate": 0 } }
+  }
+}
