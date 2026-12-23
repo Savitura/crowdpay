@@ -63,29 +63,16 @@ function normalizeDecimal(value) {
   const sign = match[1] === '-' ? '-' : '';
   const intPart = match[2] || '0';
   const fracPart = match[3] !== undefined ? match[3] : match[4] || '';
-  const exponent = match[5] ? parseInt(match[5], 10) : 0;
-
-  let digits = `${intPart}${fracPart}`;
-  let decimalIndex = intPart.length + exponent;
-
+  const exponent = match[5] ? Number(match[5]) : 0;
+  // Compare a compact coefficient and decimal position instead of expanding
+  // exponent notation into potentially attacker-sized strings.
+  if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > 200_000) return raw;
+  const digits = `${intPart}${fracPart}`;
   const firstNonZero = digits.search(/[1-9]/);
   if (firstNonZero === -1) return '0';
-
-  digits = digits.slice(firstNonZero);
-  decimalIndex -= firstNonZero;
-
-  if (decimalIndex <= 0) {
-    const padded = `0.${'0'.repeat(-decimalIndex)}${digits}`.replace(/0+$/, '');
-    return `${sign}${padded}`;
-  }
-
-  if (decimalIndex >= digits.length) {
-    return `${sign}${digits}${'0'.repeat(decimalIndex - digits.length)}`;
-  }
-
-  const normalizedInt = digits.slice(0, decimalIndex);
-  const normalizedFrac = digits.slice(decimalIndex).replace(/0+$/, '');
-  return normalizedFrac ? `${sign}${normalizedInt}.${normalizedFrac}` : `${sign}${normalizedInt}`;
+  const coefficient = digits.slice(firstNonZero).replace(/0+$/, '');
+  const decimalIndex = intPart.length + exponent - firstNonZero;
+  return `${sign}${coefficient}e${decimalIndex}`;
 }
 
 function normalizeValue(value, field) {
