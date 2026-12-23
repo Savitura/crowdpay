@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { api } from '../../services/api';
 
 const SUPPORTED_LOCALES = [
@@ -31,10 +31,39 @@ export default function CampaignEditModal({
   // Translations state
   const [translations, setTranslations] = useState([]);
   const [translationsLoading, setTranslationsLoading] = useState(false);
+  const [translationsLoaded, setTranslationsLoaded] = useState(false);
+  const [translationsLoadError, setTranslationsLoadError] = useState('');
   const [translationForm, setTranslationForm] = useState(null);
   const [translationError, setTranslationError] = useState('');
   const [translationSuccess, setTranslationSuccess] = useState('');
   const [translationSaving, setTranslationSaving] = useState(false);
+  const translationsRequestRef = useRef(0);
+
+  const loadTranslations = useCallback((campaignId) => {
+    const requestId = ++translationsRequestRef.current;
+    setTranslationsLoading(true);
+    setTranslationsLoaded(false);
+    setTranslationsLoadError('');
+    api
+      .getCampaignTranslations(campaignId)
+      .then((data) => {
+        if (requestId !== translationsRequestRef.current) return;
+        setTranslations(Array.isArray(data) ? data : []);
+        setTranslationsLoaded(true);
+        setTranslationsLoadError('');
+      })
+      .catch((err) => {
+        if (requestId !== translationsRequestRef.current) return;
+        setTranslationsLoaded(false);
+        setTranslationsLoadError(
+          err?.message || 'Failed to load translations. Retry before editing translations.'
+        );
+      })
+      .finally(() => {
+        if (requestId !== translationsRequestRef.current) return;
+        setTranslationsLoading(false);
+      });
+  }, []);
 
   useEffect(() => {
     if (isOpen && campaign) {
@@ -47,18 +76,16 @@ export default function CampaignEditModal({
         target_amount: campaign.target_amount !== undefined ? String(campaign.target_amount) : '',
       });
       setError('');
+      setTranslations([]);
       setTranslationForm(null);
       setTranslationError('');
       setTranslationSuccess('');
-
-      setTranslationsLoading(true);
-      api
-        .getCampaignTranslations(campaign.id)
-        .then((data) => setTranslations(Array.isArray(data) ? data : []))
-        .catch(() => setTranslations([]))
-        .finally(() => setTranslationsLoading(false));
+      loadTranslations(campaign.id);
     }
-  }, [isOpen, campaign]);
+    return () => {
+      translationsRequestRef.current += 1;
+    };
+  }, [isOpen, campaign, loadTranslations]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -76,6 +103,7 @@ export default function CampaignEditModal({
   if (!isOpen || !campaign) return null;
 
   function handleStartAddTranslation(locale) {
+    if (!translationsLoaded) return;
     const existing = translations.find((t) => t.locale === locale || t.language === locale);
     setTranslationError('');
     setTranslationSuccess('');
@@ -105,7 +133,7 @@ export default function CampaignEditModal({
   }
 
   async function handleSaveTranslation() {
-    if (!translationForm) return;
+    if (!translationForm || !translationsLoaded) return;
     if (!translationForm.title.trim()) {
       setTranslationError('Title is required for translation');
       return;
@@ -139,6 +167,7 @@ export default function CampaignEditModal({
   }
 
   async function handleDeleteTranslation(locale) {
+    if (!translationsLoaded) return;
     if (!window.confirm(`Are you sure you want to delete the ${locale.toUpperCase()} translation?`))
       return;
     try {
@@ -430,6 +459,32 @@ export default function CampaignEditModal({
               {translationSuccess}
             </div>
           )}
+          {translationsLoadError && (
+            <div
+              role="alert"
+              className="alert alert--error"
+              style={{
+                marginBottom: '1rem',
+                fontSize: '0.85rem',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.75rem',
+                flexWrap: 'wrap',
+              }}
+            >
+              <span>{translationsLoadError}</span>
+              <button
+                type="button"
+                className="btn-secondary"
+                style={{ fontSize: '0.8rem', padding: '0.3rem 0.65rem' }}
+                onClick={() => loadTranslations(campaign.id)}
+                disabled={translationsLoading}
+              >
+                Retry
+              </button>
+            </div>
+          )}
           {translationError && (
             <div
               className="alert alert--error"
@@ -441,10 +496,15 @@ export default function CampaignEditModal({
 
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1rem' }}>
             {SUPPORTED_LOCALES.map((loc) => {
-              const hasTranslation = translations.some(
-                (t) => (t.locale || t.language) === loc.code
-              );
+              const hasTranslation =
+                translationsLoaded &&
+                translations.some((t) => (t.locale || t.language) === loc.code);
               const isCurrentForm = translationForm?.locale === loc.code;
+              const label = !translationsLoaded
+                ? loc.label
+                : hasTranslation
+                  ? `✓ Edit ${loc.label}`
+                  : `+ Add Translation (${loc.label})`;
               return (
                 <button
                   key={loc.code}
@@ -452,8 +512,9 @@ export default function CampaignEditModal({
                   className={isCurrentForm ? 'btn-primary' : 'btn-secondary'}
                   style={{ fontSize: '0.85rem', padding: '0.4rem 0.75rem' }}
                   onClick={() => handleStartAddTranslation(loc.code)}
+                  disabled={!translationsLoaded || translationsLoading}
                 >
-                  {hasTranslation ? `✓ Edit ${loc.label}` : `+ Add Translation (${loc.label})`}
+                  {label}
                 </button>
               );
             })}

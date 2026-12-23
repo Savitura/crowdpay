@@ -875,6 +875,12 @@
     "noTextAnswers": "Aucune réponse écrite pour le moment.",
     "history": "Historique",
     "noHistory": "Aucun événement enregistré.",
+    "retry": "Réessayer",
+    "resultsLoadError": "Impossible de charger les résultats du sondage.",
+    "historyLoadError": "Impossible de charger l'historique du sondage.",
+    "unsavedChanges": "Modifications non enregistrées",
+    "versionLabel": "Version serveur {{version}}",
+    "savedWithPendingEdits": "Le brouillon précédent a été enregistré. Les modifications plus récentes ne sont pas encore enregistrées.",
     "status": {
       "draft": "Brouillon créé",
       "open": "Publié",

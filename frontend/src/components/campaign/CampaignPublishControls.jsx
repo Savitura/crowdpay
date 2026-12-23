@@ -1,5 +1,30 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { api } from '../../services/api';
+
+function getLocalTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
+function toIsoInstantFromLocal(localValue) {
+  if (!localValue) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(localValue);
+  if (!match) return null;
+  const [, year, month, day, hour, minute, second = '0'] = match;
+  const date = new Date(
+    Number(year),
+    Number(month) - 1,
+    Number(day),
+    Number(hour),
+    Number(minute),
+    Number(second)
+  );
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toISOString();
+}
 
 export default function CampaignPublishControls({ campaign, isOwner, navigate }) {
   const [cloning, setCloning] = useState(false);
@@ -7,6 +32,7 @@ export default function CampaignPublishControls({ campaign, isOwner, navigate })
   const [scheduling, setScheduling] = useState(false);
   const [scheduledAt, setScheduledAt] = useState('');
   const [error, setError] = useState('');
+  const timeZone = useMemo(() => getLocalTimeZone(), []);
 
   if (!isOwner || !campaign) return null;
 
@@ -39,10 +65,33 @@ export default function CampaignPublishControls({ campaign, isOwner, navigate })
     setScheduling(true);
     setError('');
     try {
-      await api.scheduleCampaignPublish(campaign.id, { scheduled_publish_at: scheduledAt || null });
+      let scheduledPublishAt = null;
+      if (scheduledAt) {
+        scheduledPublishAt = toIsoInstantFromLocal(scheduledAt);
+        if (!scheduledPublishAt) {
+          setError('Please choose a valid date and time.');
+          setScheduling(false);
+          return;
+        }
+      }
+      await api.scheduleCampaignPublish(campaign.id, {
+        scheduled_publish_at: scheduledPublishAt,
+      });
       window.location.reload();
     } catch (err) {
       setError(err.message || 'Could not schedule publishing');
+      setScheduling(false);
+    }
+  }
+
+  async function clearSchedule() {
+    setScheduling(true);
+    setError('');
+    try {
+      await api.scheduleCampaignPublish(campaign.id, { scheduled_publish_at: null });
+      window.location.reload();
+    } catch (err) {
+      setError(err.message || 'Could not clear scheduled publishing');
       setScheduling(false);
     }
   }
@@ -66,10 +115,28 @@ export default function CampaignPublishControls({ campaign, isOwner, navigate })
             time.
           </p>
           {campaign.scheduled_publish_at && (
-            <p style={{ fontSize: '0.82rem', margin: 0 }}>
-              Scheduled to auto-publish at{' '}
-              {new Date(campaign.scheduled_publish_at).toLocaleString()}
-            </p>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.6rem',
+                flexWrap: 'wrap',
+              }}
+            >
+              <p style={{ fontSize: '0.82rem', margin: 0 }}>
+                Scheduled to auto-publish at{' '}
+                {new Date(campaign.scheduled_publish_at).toLocaleString()} ({timeZone})
+              </p>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={clearSchedule}
+                disabled={scheduling}
+                style={{ fontSize: '0.8rem', padding: '0.25rem 0.6rem' }}
+              >
+                {scheduling ? 'Clearing...' : 'Clear schedule'}
+              </button>
+            </div>
           )}
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
             <button
@@ -87,10 +154,17 @@ export default function CampaignPublishControls({ campaign, isOwner, navigate })
           >
             <input
               type="datetime-local"
+              aria-label={`Schedule publish time (${timeZone})`}
               value={scheduledAt}
               onChange={(e) => setScheduledAt(e.target.value)}
               style={{ fontSize: '0.85rem' }}
             />
+            <span
+              style={{ fontSize: '0.8rem', color: 'var(--color-text-hint)' }}
+              data-testid="publish-timezone"
+            >
+              {timeZone}
+            </span>
             <button
               type="submit"
               className="btn-secondary"
