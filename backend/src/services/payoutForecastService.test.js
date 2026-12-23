@@ -281,3 +281,31 @@ test('getPayoutForecast places quarterly, yearly, and future-start schedules in 
     assert.match(sql.trim(), /^SELECT\b/i);
   }
 });
+
+test('getPayoutForecast includes overdue obligations in first month and respects remaining cap', async () => {
+  const svc = buildService([
+    { match: 'FROM campaigns', result: { rows: [{
+      id: CAMPAIGN_ID, raised_amount: '1000', target_amount: '5000',
+      asset_type: 'USDC', status: 'active', deadline: null,
+      wallet_mode: 'standard', contract_id: null, created_at: new Date(),
+    }] } },
+    { match: 'SUM(platform_fee_amount)', result: { rows: [{ total_fees: '0' }] } },
+    { match: 'FROM withdrawal_requests', result: { rows: [{ pending_amount: '0', pending_count: 0 }] } },
+    { match: 'FROM recurring_payout_schedules', result: { rows: [{
+      id: 'sched-due', amount: '10', percentage: null, asset_type: 'USDC',
+      cadence: 'weekly', next_run_at: '2026-11-01T00:00:00.000Z', status: 'active',
+      max_occurrences: 3, occurrences_count: 1, timezone: 'UTC',
+    }] } },
+    { match: 'FROM treasury_policies', result: { rows: [] } },
+  ]);
+  const out = await svc.getPayoutForecast(CAMPAIGN_ID, {
+    horizonMonths: 2,
+    now: '2026-12-15T00:00:00.000Z',
+  });
+  assert.equal(out.months[0].month, '2026-12');
+  assert.equal(out.months[0].projected_payout, 20);
+  assert.deepEqual(out.months[0].payouts.map(p => p.scheduled_at), [
+    '2026-11-01T00:00:00.000Z', '2026-11-08T00:00:00.000Z',
+  ]);
+  assert.equal(out.months[1].projected_payout, 0);
+});
